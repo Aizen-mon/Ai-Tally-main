@@ -1,42 +1,63 @@
-import re
-from typing import Dict, Any, List
+import os
+import json
+from typing import Dict, Any
 
 try:
     from PIL import Image
-    import pytesseract
-except Exception:
+    import google.generativeai as genai
+except ImportError:
     Image = None
-    pytesseract = None
-
-
-LINE_ITEM_RE = re.compile(
-    r"(?P<name>[A-Za-z0-9 \-()/.]+?)\s+x\s+(?P<qty>[0-9]+(?:\.[0-9]+)?)\s*@?\s*(?P<price>[0-9][0-9,]*\.?[0-9]*)",
-    re.IGNORECASE,
-)
-
-
-def _extract_items(text: str) -> List[Dict[str, Any]]:
-    items = []
-    for line in text.splitlines():
-        match = LINE_ITEM_RE.search(line)
-        if not match:
-            continue
-        name = match.group("name").strip(" .,-")
-        qty = float(match.group("qty"))
-        price = float(match.group("price").replace(",", ""))
-        items.append({"description": name, "qty": qty, "price": price})
-    return items
-
+    genai = None
 
 def process_ocr(file_path: str) -> Dict[str, Any]:
-    if Image is None or pytesseract is None:
-        return {"text": "", "lines": [], "error": "pytesseract is not installed"}
+    if Image is None or genai is None:
+        return {"text": "", "lines": [], "error": "google-generativeai is not installed"}
+
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        return {"text": "", "lines": [], "error": "GEMINI_API_KEY environment variable is missing"}
 
     try:
+        genai.configure(api_key=api_key)
+        # We use gemini-1.5-flash as it is fast and excellent at OCR
+        model = genai.GenerativeModel("gemini-1.5-flash")
+        
         image = Image.open(file_path)
-        text = pytesseract.image_to_string(image) or ""
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
-        items = _extract_items(text)
-        return {"text": text.strip(), "lines": lines, "items": items}
+        
+        prompt = """
+        Extract all line items from this bill.
+        Respond ONLY in valid JSON format matching exactly this schema, without any markdown formatting blocks or extra text:
+        {
+          "items": [
+            {
+              "description": "Item Name",
+              "qty": 1,
+              "price": 100.0
+            }
+          ]
+        }
+        """
+        
+        response = model.generate_content([image, prompt])
+        
+        # Clean up any potential markdown formatting the model might still add
+        text = response.text.strip()
+        if text.startswith("```json"):
+            text = text[7:]
+        if text.startswith("```"):
+            text = text[3:]
+        if text.endswith("```"):
+            text = text[:-3]
+        text = text.strip()
+        
+        data = json.loads(text)
+        
+        return {
+            "text": "Gemini Vision Extraction Successful",
+            "lines": ["Parsed via AI"],
+            "items": data.get("items", [])
+        }
+    except json.JSONDecodeError as exc:
+        return {"text": response.text, "lines": [], "error": f"Failed to parse AI response as JSON: {exc}"}
     except Exception as exc:
         return {"text": "", "lines": [], "error": str(exc)}
