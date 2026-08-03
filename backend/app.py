@@ -15,6 +15,11 @@ CORS(app)
 app.register_blueprint(api_bp, url_prefix="/api")
 
 
+@app.route("/")
+def index():
+    return jsonify({"status": "ok", "message": "Ai-Tally Backend API is running."})
+
+
 def to_customer(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"],
