@@ -34,6 +34,8 @@ function InvoiceForm() {
   const [customerId, setCustomerId] = useState(customers[0].id);
   const [invoiceDate, setInvoiceDate] = useState("2026-05-28");
   const [ocrRes, setOcrRes] = useState<any>(null);
+  const [partyLedger, setPartyLedger] = useState("");
+  const [salesLedger, setSalesLedger] = useState("Sales Account");
   const [discountPct, setDiscountPct] = useState(0);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -54,7 +56,14 @@ function InvoiceForm() {
   const sendToTally = async () => {
     try {
       const lineItems = lines.map((l) => ({ itemId: l.itemId, qty: l.qty, price: l.price }));
-      const payload = { amount: total, lineItems, status: "pending", customerId };
+      const payload = { 
+        amount: total, 
+        lineItems, 
+        status: "pending", 
+        customerId,
+        partyLedger: partyLedger || customers.find(c => c.id === customerId)?.company || "",
+        salesLedger
+      };
       const created = await Endpoints.createInvoice(payload as any);
       await Endpoints.sendInvoice({ number: created?.number ?? "" });
       toast.success("Invoice posted to Tally", { description: `Total ${formatINR(total)}` });
@@ -215,6 +224,23 @@ function InvoiceForm() {
                 <div className="space-y-1.5">
                   <Label>Due Date</Label>
                   <Input type="date" defaultValue="2026-06-27" className="h-11 rounded-lg" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Party Ledger Name (Tally)</Label>
+                  <Input 
+                    value={partyLedger} 
+                    onChange={(e) => setPartyLedger(e.target.value)} 
+                    placeholder={customers.find(c => c.id === customerId)?.company} 
+                    className="h-11 rounded-lg" 
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Sales Ledger Name (Tally)</Label>
+                  <Input 
+                    value={salesLedger} 
+                    onChange={(e) => setSalesLedger(e.target.value)} 
+                    className="h-11 rounded-lg" 
+                  />
                 </div>
               </div>
             </CardContent>

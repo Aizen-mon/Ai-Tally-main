@@ -8,15 +8,67 @@ import repositories
 
 
 def build_invoice_xml(invoice: Dict[str, Any]) -> str:
-    return (
-        "<TALLYMESSAGE>"
-        "<VOUCHER>"
-        f"<VOUCHERNUMBER>{invoice['number']}</VOUCHERNUMBER>"
-        f"<DATE>{invoice['date']}</DATE>"
-        f"<AMOUNT>{invoice['amount']}</AMOUNT>"
-        "</VOUCHER>"
-        "</TALLYMESSAGE>"
-    )
+    date_str = invoice.get("date") or now_iso()[:10]
+    date_yyyymmdd = date_str.replace("-", "")
+    party_ledger = invoice.get("party_ledger") or "Customer Ledger Name"
+    sales_ledger = invoice.get("sales_ledger") or "Sales Account"
+    
+    xml = f"""<ENVELOPE>
+  <HEADER>
+    <TALLYREQUEST>Import Data</TALLYREQUEST>
+  </HEADER>
+  <BODY>
+    <IMPORTDATA>
+      <REQUESTDESC>
+        <REPORTNAME>Vouchers</REPORTNAME>
+        <STATICVARIABLES>
+          <SVCURRENTCOMPANY>##SVCURRENTCOMPANY##</SVCURRENTCOMPANY>
+        </STATICVARIABLES>
+      </REQUESTDESC>
+      <REQUESTDATA>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Accounting Voucher View">
+            <DATE>{date_yyyymmdd}</DATE>
+            <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+            <VOUCHERNUMBER>{invoice.get('number', '')}</VOUCHERNUMBER>
+            <PARTYLEDGERNAME>{party_ledger}</PARTYLEDGERNAME>
+            <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
+            
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>{party_ledger}</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+              <AMOUNT>-{invoice.get('amount', 0)}</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>
+            
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>{sales_ledger}</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <AMOUNT>{invoice.get('amount', 0)}</AMOUNT>"""
+
+    for li in invoice.get("line_items", []):
+        item_name = li.get("item_name") or "Unknown Item"
+        qty = li.get("qty", 0)
+        price = li.get("price", 0)
+        amount = qty * price
+        
+        xml += f"""
+              <INVENTORYALLOCATIONS.LIST>
+                 <STOCKITEMNAME>{item_name}</STOCKITEMNAME>
+                 <RATE>{price}/pcs</RATE>
+                 <AMOUNT>{amount}</AMOUNT>
+                 <ACTUALQTY>{qty} pcs</ACTUALQTY>
+                 <BILLEDQTY>{qty} pcs</BILLEDQTY>
+              </INVENTORYALLOCATIONS.LIST>"""
+
+    xml += """
+            </ALLLEDGERENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+      </REQUESTDATA>
+    </IMPORTDATA>
+  </BODY>
+</ENVELOPE>"""
+    return xml
 
 
 def send_to_tally(payload: str) -> Optional[str]:

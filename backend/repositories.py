@@ -147,11 +147,17 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
             """,
             invoice,
         )
+        augmented_lines = []
         for li in line_items:
+            item_id = li.get("item_id") or li.get("itemId")
+            row = conn.execute("SELECT name FROM inventory_items WHERE id = ?", (item_id,)).fetchone()
+            item_name = row["name"] if row else "Unknown Item"
+
             line = {
                 "id": f"il{uuid4().hex[:8]}",
                 "invoice_id": invoice["id"],
-                "item_id": li.get("item_id") or li.get("itemId"),
+                "item_id": item_id,
+                "item_name": item_name,
                 "description": li.get("description"),
                 "qty": float(li.get("qty") or 0),
                 "price": float(li.get("price") or 0),
@@ -163,6 +169,7 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
                 """,
                 line,
             )
+            augmented_lines.append(line)
         if invoice["status"] != "paid":
             conn.execute(
                 "UPDATE customers SET balance = balance + ?, last_invoice = ? WHERE id = ?",
@@ -172,6 +179,10 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
             "INSERT INTO activity (id, type, message, created_at) VALUES (?, ?, ?, ?)",
             (f"a{uuid4().hex[:8]}", "invoice", f"Invoice {invoice['number']} created", now_iso()),
         )
+
+    invoice["line_items"] = augmented_lines
+    invoice["party_ledger"] = data.get("partyLedger") or data.get("party_ledger") or "Customer Ledger Name"
+    invoice["sales_ledger"] = data.get("salesLedger") or data.get("sales_ledger") or "Sales Account"
 
     return invoice
 

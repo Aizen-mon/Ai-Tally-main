@@ -90,6 +90,9 @@ function Assistant() {
     rec.onresult = (e: any) => {
       const transcript = Array.from(e.results).map((r: any) => r[0].transcript).join("");
       setInput(transcript);
+      if (e.results[0].isFinal) {
+        send(transcript);
+      }
     };
     rec.onend = () => setListening(false);
     rec.onerror = () => setListening(false);
