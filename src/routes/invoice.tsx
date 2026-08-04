@@ -32,6 +32,8 @@ function InvoiceForm() {
     { id: "1", itemId: inventory[0].id, qty: 2, price: inventory[0].price },
   ]);
   const [customerId, setCustomerId] = useState(customers[0].id);
+  const [invoiceDate, setInvoiceDate] = useState("2026-05-28");
+  const [ocrRes, setOcrRes] = useState<any>(null);
   const [discountPct, setDiscountPct] = useState(0);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -86,6 +88,7 @@ function InvoiceForm() {
         setOcrText(`OCR error: ${res.error}`);
       } else {
         setOcrText(res?.text || "No text detected.");
+        setOcrRes(res);
         const items = Array.isArray(res?.items) ? (res.items as OcrItem[]) : [];
         setOcrItems(items);
         if (items.length) {
@@ -126,7 +129,14 @@ function InvoiceForm() {
       };
     });
     setLines(nextLines);
-    toast.success("Extracted items added to invoice");
+    if (ocrRes?.customer) {
+      const matchedCust = customers.find((c) => c.company.toLowerCase().includes(ocrRes.customer.toLowerCase()) || c.name.toLowerCase().includes(ocrRes.customer.toLowerCase()));
+      if (matchedCust) setCustomerId(matchedCust.id);
+    }
+    if (ocrRes?.date) {
+      setInvoiceDate(ocrRes.date);
+    }
+    toast.success("Extracted details added to invoice");
     setOcrOpen(false);
     setOcrState("idle");
   };
@@ -196,7 +206,7 @@ function InvoiceForm() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Invoice Date</Label>
-                  <Input type="date" defaultValue="2026-05-28" className="h-11 rounded-lg" />
+                  <Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className="h-11 rounded-lg" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Invoice #</Label>
@@ -370,7 +380,7 @@ function InvoiceForm() {
               <div className="flex items-center gap-2 text-sm text-success">
                 <CheckCircle2 className="h-4 w-4" /> Text extracted
               </div>
-              <Textarea readOnly value={ocrText} className="min-h-[180px] rounded-lg font-mono text-xs" />
+              <Textarea readOnly value={JSON.stringify(ocrRes, null, 2)} className="min-h-[180px] rounded-lg font-mono text-xs" />
             </div>
           )}
           <DialogFooter>

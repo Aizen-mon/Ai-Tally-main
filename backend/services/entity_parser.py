@@ -1,5 +1,12 @@
 import re
 from typing import Dict, Any
+import os
+import json
+
+try:
+    import google.generativeai as genai
+except ImportError:
+    genai = None
 
 
 AMOUNT_WORD_RE = re.compile(r"(?:amount|total|value)\s*([0-9][0-9,]*\.?[0-9]*)", re.IGNORECASE)
@@ -60,7 +67,7 @@ def _extract_item(text: str) -> str:
     return ""
 
 
-def parse_text(text: str) -> Dict[str, Any]:
+def _regex_parse_text(text: str) -> Dict[str, Any]:
     raw = text or ""
     lowered = raw.lower()
 
@@ -105,3 +112,50 @@ def parse_text(text: str) -> Dict[str, Any]:
     }
 
     return {"intent": intent, "entities": entities, "raw": raw}
+
+
+def parse_text(text: str) -> Dict[str, Any]:
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key or genai is None:
+        return _regex_parse_text(text)
+
+    try:
+        genai.configure(api_key=api_key)
+        model = genai.GenerativeModel("gemini-1.5-flash")
+        prompt = f"""
+        You are an AI assistant for a Tally integration app.
+        Map the following user text to an intent and extract entities.
+        Valid intents: create_invoice, record_payment, update_stock, low_stock, customer_balance, revenue_summary, top_overdue_customers, customers_summary, invoices_summary, payments_summary, recent_activity, sync_summary.
+        
+        User Text: "{text}"
+        
+        Respond ONLY in valid JSON format matching exactly this schema, without any markdown formatting blocks or extra text:
+        {{
+          "intent": "intent_name",
+          "entities": {{
+            "customer": "Customer Name",
+            "amount": 100.0,
+            "qty": 5,
+            "item": "Item Name"
+          }}
+        }}
+        """
+        response = model.generate_content(prompt)
+        resp_text = response.text.strip()
+        if resp_text.startswith("```json"):
+            resp_text = resp_text[7:]
+        if resp_text.startswith("```"):
+            resp_text = resp_text[3:]
+        if resp_text.endswith("```"):
+            resp_text = resp_text[:-3]
+        
+        data = json.loads(resp_text.strip())
+        return {
+            "intent": data.get("intent", "unknown"),
+            "entities": data.get("entities", {}),
+            "raw": text
+        }
+    except Exception as exc:
+        print(f"Gemini parsing failed: {exc}")
+        return _regex_parse_text(text)
+

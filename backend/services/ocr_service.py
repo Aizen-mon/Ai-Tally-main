@@ -25,9 +25,12 @@ def process_ocr(file_path: str) -> Dict[str, Any]:
         image = Image.open(file_path)
         
         prompt = """
-        Extract all line items from this bill.
+        Extract the customer name, date, total amount, and all line items from this bill. This might be a messy Indian handwritten bill.
         Respond ONLY in valid JSON format matching exactly this schema, without any markdown formatting blocks or extra text:
         {
+          "customer": "Customer Name",
+          "date": "YYYY-MM-DD",
+          "amount": 1000.0,
           "items": [
             {
               "description": "Item Name",
@@ -55,6 +58,9 @@ def process_ocr(file_path: str) -> Dict[str, Any]:
         return {
             "text": "Gemini Vision Extraction Successful",
             "lines": ["Parsed via AI"],
+            "customer": data.get("customer", ""),
+            "date": data.get("date", ""),
+            "amount": data.get("amount", 0.0),
             "items": data.get("items", [])
         }
     except json.JSONDecodeError as exc:

@@ -9,6 +9,8 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis, Legend,
 } from "recharts";
+import { useQuery } from "@tanstack/react-query";
+import { Endpoints } from "@/lib/api";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,14 +22,18 @@ export const Route = createFileRoute("/")({
   component: Dashboard,
 });
 
-const kpis = [
-  { label: "Revenue (May)", value: formatINR(684000), delta: "+11.7%", trend: "up", icon: IndianRupee },
-  { label: "Open Invoices", value: "23", delta: "+4", trend: "up", icon: FileText },
-  { label: "Active Customers", value: "184", delta: "+12", trend: "up", icon: Users },
-  { label: "Low Stock Items", value: "6", delta: "-2", trend: "down", icon: Package },
-];
-
 function Dashboard() {
+  const { data: summary } = useQuery({
+    queryKey: ["dashboardSummary"],
+    queryFn: () => Endpoints.dashboardSummary() as Promise<any>,
+  });
+
+  const kpis = [
+    { label: "Total Revenue", value: formatINR(summary?.revenue ?? 684000), delta: "", trend: "up", icon: IndianRupee },
+    { label: "Money to Collect", value: formatINR(summary?.outstanding ?? 45000), delta: "", trend: "up", icon: FileText },
+    { label: "Customers", value: String(summary?.customers ?? 184), delta: "", trend: "up", icon: Users },
+    { label: "Low Stock Items", value: String(summary?.lowStockItems ?? 6), delta: "", trend: "down", icon: Package },
+  ];
   const invoiceStatusData = (["paid", "pending", "overdue"] as const).map((status) => ({
     name: status[0].toUpperCase() + status.slice(1),
     value: invoices.filter((i) => i.status === status).reduce((s, i) => s + i.amount, 0),
@@ -206,8 +212,8 @@ function Dashboard() {
       <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="reveal reveal-6 col-span-1 border-border/60 shadow-soft lg:col-span-5">
           <CardHeader>
-            <CardTitle className="font-display text-xl">Accounts Receivable</CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">Aging buckets</p>
+            <CardTitle className="font-display text-xl">Money to Collect</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">Overdue timeline</p>
           </CardHeader>
           <CardContent className="space-y-4">
             {arAging.map((b) => {
