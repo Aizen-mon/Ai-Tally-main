@@ -13,6 +13,10 @@ def build_invoice_xml(invoice: Dict[str, Any]) -> str:
     party_ledger = invoice.get("party_ledger") or "Customer Ledger Name"
     sales_ledger = invoice.get("sales_ledger") or "Sales Account"
     
+    subtotal = sum((li.get("qty") or 0) * (li.get("price") or 0) for li in invoice.get("line_items", []))
+    if subtotal == 0:
+        subtotal = invoice.get('amount', 0)
+        
     xml = f"""<ENVELOPE>
   <HEADER>
     <TALLYREQUEST>Import Data</TALLYREQUEST>
@@ -43,7 +47,7 @@ def build_invoice_xml(invoice: Dict[str, Any]) -> str:
             <ALLLEDGERENTRIES.LIST>
               <LEDGERNAME>{sales_ledger}</LEDGERNAME>
               <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
-              <AMOUNT>{invoice.get('amount', 0)}</AMOUNT>"""
+              <AMOUNT>{subtotal}</AMOUNT>"""
 
     for li in invoice.get("line_items", []):
         item_name = li.get("item_name") or "Unknown Item"
@@ -61,7 +65,17 @@ def build_invoice_xml(invoice: Dict[str, Any]) -> str:
               </INVENTORYALLOCATIONS.LIST>"""
 
     xml += """
-            </ALLLEDGERENTRIES.LIST>
+            </ALLLEDGERENTRIES.LIST>"""
+            
+    for tax in invoice.get("taxes", []):
+        xml += f"""
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>{tax['ledger']}</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <AMOUNT>{tax['amount']}</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>"""
+
+    xml += """
           </VOUCHER>
         </TALLYMESSAGE>
       </REQUESTDATA>

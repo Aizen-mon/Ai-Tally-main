@@ -126,7 +126,7 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
 
     amount = float(data.get("amount") or 0)
     line_items = data.get("line_items") or data.get("lineItems") or []
-    if line_items:
+    if amount == 0 and line_items:
         amount = sum(float(li.get("qty") or 0) * float(li.get("price") or 0) for li in line_items)
 
     invoice = {
@@ -183,6 +183,26 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
     invoice["line_items"] = augmented_lines
     invoice["party_ledger"] = data.get("partyLedger") or data.get("party_ledger") or "Customer Ledger Name"
     invoice["sales_ledger"] = data.get("salesLedger") or data.get("sales_ledger") or "Sales Account"
+
+    # Calculate Taxes based on state
+    with get_db() as conn:
+        cust_row = conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
+        cust_state = cust_row["state"] if cust_row and "state" in cust_row.keys() else "Maharashtra"
+        
+    subtotal = sum(li.get("qty", 0) * li.get("price", 0) for li in augmented_lines)
+    tax_amount = amount - subtotal
+    if tax_amount <= 0:
+        tax_amount = amount * 0.18 # Fallback assuming 18% if amount is subtotal
+        
+    if cust_state.lower() == "maharashtra":
+        invoice["taxes"] = [
+            {"ledger": "Output CGST @ 9%", "amount": tax_amount / 2},
+            {"ledger": "Output SGST @ 9%", "amount": tax_amount / 2}
+        ]
+    else:
+        invoice["taxes"] = [
+            {"ledger": "Output IGST @ 18%", "amount": tax_amount}
+        ]
 
     return invoice
 

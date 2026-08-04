@@ -54,12 +54,12 @@ def seed_if_empty(conn: sqlite3.Connection) -> None:
         return
 
     customers = [
-        {"id": "c1", "name": "Rohan Mehta", "company": "Mehta Traders", "email": "rohan@mehta.in", "phone": "+91 98200 11111", "balance": 84500, "status": "active", "last_invoice": "2026-05-12"},
-        {"id": "c2", "name": "Aisha Khan", "company": "Crescent Foods", "email": "aisha@crescent.co", "phone": "+91 99877 22222", "balance": 215000, "status": "overdue", "last_invoice": "2026-04-02"},
-        {"id": "c3", "name": "David Park", "company": "Northwind Tools", "email": "david@northwind.com", "phone": "+1 415 555 0144", "balance": 0, "status": "active", "last_invoice": "2026-05-21"},
-        {"id": "c4", "name": "Sara Iyer", "company": "Iyer Textiles", "email": "sara@iyertextiles.in", "phone": "+91 90000 33333", "balance": 42500, "status": "new", "last_invoice": "2026-05-25"},
-        {"id": "c5", "name": "Marco Bianchi", "company": "Bianchi & Co.", "email": "marco@bianchi.it", "phone": "+39 333 444 5555", "balance": 67890, "status": "active", "last_invoice": "2026-05-18"},
-        {"id": "c6", "name": "Liu Wei", "company": "Pacific Imports", "email": "liu@pacific.cn", "phone": "+86 138 0013 8000", "balance": 198400, "status": "overdue", "last_invoice": "2026-03-30"},
+        {"id": "c1", "name": "Rohan Mehta", "company": "Mehta Traders", "email": "rohan@mehta.in", "phone": "+91 98200 11111", "balance": 84500, "status": "active", "last_invoice": "2026-05-12", "state": "Maharashtra"},
+        {"id": "c2", "name": "Aisha Khan", "company": "Crescent Foods", "email": "aisha@crescent.co", "phone": "+91 99877 22222", "balance": 215000, "status": "overdue", "last_invoice": "2026-04-02", "state": "Maharashtra"},
+        {"id": "c3", "name": "David Park", "company": "Northwind Tools", "email": "david@northwind.com", "phone": "+1 415 555 0144", "balance": 0, "status": "active", "last_invoice": "2026-05-21", "state": "Karnataka"},
+        {"id": "c4", "name": "Sara Iyer", "company": "Iyer Textiles", "email": "sara@iyertextiles.in", "phone": "+91 90000 33333", "balance": 42500, "status": "new", "last_invoice": "2026-05-25", "state": "Tamil Nadu"},
+        {"id": "c5", "name": "Marco Bianchi", "company": "Bianchi & Co.", "email": "marco@bianchi.it", "phone": "+39 333 444 5555", "balance": 67890, "status": "active", "last_invoice": "2026-05-18", "state": "Maharashtra"},
+        {"id": "c6", "name": "Liu Wei", "company": "Pacific Imports", "email": "liu@pacific.cn", "phone": "+86 138 0013 8000", "balance": 198400, "status": "overdue", "last_invoice": "2026-03-30", "state": "Delhi"},
     ]
 
     inventory = [
@@ -81,8 +81,8 @@ def seed_if_empty(conn: sqlite3.Connection) -> None:
 
     conn.executemany(
         """
-        INSERT INTO customers (id, name, company, email, phone, balance, status, last_invoice)
-        VALUES (:id, :name, :company, :email, :phone, :balance, :status, :last_invoice)
+        INSERT INTO customers (id, name, company, email, phone, balance, status, last_invoice, state)
+        VALUES (:id, :name, :company, :email, :phone, :balance, :status, :last_invoice, :state)
         """,
         customers,
     )
