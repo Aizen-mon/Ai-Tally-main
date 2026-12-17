@@ -74,17 +74,37 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Ai tally" },
-      { name: "description", content: "Ai Tally Harmony is a Flutter application that streamlines business operations with a modern, professional user interface." },
+      {
+        name: "description",
+        content:
+          "Ai Tally Harmony is a Flutter application that streamlines business operations with a modern, professional user interface.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Ai tally" },
-      { property: "og:description", content: "Ai Tally Harmony is a Flutter application that streamlines business operations with a modern, professional user interface." },
+      {
+        property: "og:description",
+        content:
+          "Ai Tally Harmony is a Flutter application that streamlines business operations with a modern, professional user interface.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@Lovable" },
       { name: "twitter:title", content: "Ai tally" },
-      { name: "twitter:description", content: "Ai Tally Harmony is a Flutter application that streamlines business operations with a modern, professional user interface." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/2a23e643-e280-4ef5-9d18-7632e0c29738/id-preview-135214ab--bb1c7cdc-7c2b-4931-8d8a-03c62d2afe7a.lovable.app-1780068176216.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/2a23e643-e280-4ef5-9d18-7632e0c29738/id-preview-135214ab--bb1c7cdc-7c2b-4931-8d8a-03c62d2afe7a.lovable.app-1780068176216.png" },
+      {
+        name: "twitter:description",
+        content:
+          "Ai Tally Harmony is a Flutter application that streamlines business operations with a modern, professional user interface.",
+      },
+      {
+        property: "og:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/2a23e643-e280-4ef5-9d18-7632e0c29738/id-preview-135214ab--bb1c7cdc-7c2b-4931-8d8a-03c62d2afe7a.lovable.app-1780068176216.png",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/2a23e643-e280-4ef5-9d18-7632e0c29738/id-preview-135214ab--bb1c7cdc-7c2b-4931-8d8a-03c62d2afe7a.lovable.app-1780068176216.png",
+      },
     ],
     links: [
       {

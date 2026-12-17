@@ -76,12 +76,13 @@ def create_customer(data: Dict[str, Any]) -> Dict[str, Any]:
         "balance": float(data.get("balance") or 0),
         "status": data.get("status") or "new",
         "last_invoice": data.get("last_invoice") or data.get("lastInvoice"),
+        "state": data.get("state") or "Maharashtra",
     }
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO customers (id, name, company, email, phone, balance, status, last_invoice)
-            VALUES (:id, :name, :company, :email, :phone, :balance, :status, :last_invoice)
+            INSERT INTO customers (id, name, company, email, phone, balance, status, last_invoice, state)
+            VALUES (:id, :name, :company, :email, :phone, :balance, :status, :last_invoice, :state)
             """,
             customer,
         )
@@ -115,19 +116,52 @@ def get_invoice(invoice_id: str) -> Optional[Dict[str, Any]]:
     )
 
 
+GST_RATE = 0.18
+
+
 def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
     customer_id = data.get("customer_id") or data.get("customerId")
     if not customer_id and data.get("customer"):
         found = find_customer_by_name(data.get("customer"))
         if found:
             customer_id = found["id"]
+        else:
+            raise ValueError(f"Customer '{data.get('customer')}' not found")
     if not customer_id:
         raise ValueError("customer_id is required")
+    customer = get_customer(customer_id)
+    if not customer:
+        raise ValueError(f"Customer '{customer_id}' not found")
 
-    amount = float(data.get("amount") or 0)
-    line_items = data.get("line_items") or data.get("lineItems") or []
-    if amount == 0 and line_items:
-        amount = sum(float(li.get("qty") or 0) * float(li.get("price") or 0) for li in line_items)
+    raw_lines = data.get("line_items") or data.get("lineItems") or []
+    lines = [
+        {
+            "item_id": li.get("item_id") or li.get("itemId"),
+            "description": li.get("description"),
+            "qty": float(li.get("qty") or 0),
+            "price": float(li.get("price") or 0),
+        }
+        for li in raw_lines
+    ]
+    lines_total = round(sum(li["qty"] * li["price"] for li in lines), 2)
+
+    # An explicit amount is the GST-inclusive total. Without one, GST is added
+    # on top of the line items.
+    explicit_amount = float(data.get("amount") or 0)
+    if explicit_amount > 0:
+        amount = round(explicit_amount, 2)
+        subtotal = round(amount / (1 + GST_RATE), 2)
+        if lines and lines_total > 0 and abs(lines_total - subtotal) > 0.01:
+            # Scale line prices so the voucher balances.
+            factor = subtotal / lines_total
+            for li in lines:
+                li["price"] = round(li["price"] * factor, 2)
+    else:
+        subtotal = lines_total
+        amount = round(subtotal * (1 + GST_RATE), 2)
+    if amount <= 0:
+        raise ValueError("Invoice amount must be greater than zero")
+    tax_amount = round(amount - subtotal, 2)
 
     invoice = {
         "id": data.get("id") or f"inv{uuid4().hex[:8]}",
@@ -148,19 +182,22 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
             invoice,
         )
         augmented_lines = []
-        for li in line_items:
-            item_id = li.get("item_id") or li.get("itemId")
-            row = conn.execute("SELECT name FROM inventory_items WHERE id = ?", (item_id,)).fetchone()
-            item_name = row["name"] if row else "Unknown Item"
+        for li in lines:
+            row = None
+            if li["item_id"]:
+                row = conn.execute(
+                    "SELECT name, stock FROM inventory_items WHERE id = ?", (li["item_id"],)
+                ).fetchone()
+            item_name = row["name"] if row else (li["description"] or "Misc Item")
 
             line = {
                 "id": f"il{uuid4().hex[:8]}",
                 "invoice_id": invoice["id"],
-                "item_id": item_id,
+                "item_id": li["item_id"],
                 "item_name": item_name,
-                "description": li.get("description"),
-                "qty": float(li.get("qty") or 0),
-                "price": float(li.get("price") or 0),
+                "description": li["description"],
+                "qty": li["qty"],
+                "price": li["price"],
             }
             conn.execute(
                 """
@@ -169,11 +206,21 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
                 """,
                 line,
             )
+            if row:
+                conn.execute(
+                    "UPDATE inventory_items SET stock = MAX(stock - ?, 0), updated_at = ? WHERE id = ?",
+                    (li["qty"], now_iso(), li["item_id"]),
+                )
             augmented_lines.append(line)
         if invoice["status"] != "paid":
             conn.execute(
                 "UPDATE customers SET balance = balance + ?, last_invoice = ? WHERE id = ?",
                 (invoice["amount"], invoice["date"], customer_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE customers SET last_invoice = ? WHERE id = ?",
+                (invoice["date"], customer_id),
             )
         conn.execute(
             "INSERT INTO activity (id, type, message, created_at) VALUES (?, ?, ?, ?)",
@@ -181,28 +228,20 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
         )
 
     invoice["line_items"] = augmented_lines
-    invoice["party_ledger"] = data.get("partyLedger") or data.get("party_ledger") or "Customer Ledger Name"
+    invoice["subtotal"] = subtotal
+    invoice["party_ledger"] = data.get("partyLedger") or data.get("party_ledger") or customer["company"]
     invoice["sales_ledger"] = data.get("salesLedger") or data.get("sales_ledger") or "Sales Account"
 
-    # Calculate Taxes based on state
-    with get_db() as conn:
-        cust_row = conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
-        cust_state = cust_row["state"] if cust_row and "state" in cust_row.keys() else "Maharashtra"
-        
-    subtotal = sum(li.get("qty", 0) * li.get("price", 0) for li in augmented_lines)
-    tax_amount = amount - subtotal
-    if tax_amount <= 0:
-        tax_amount = amount * 0.18 # Fallback assuming 18% if amount is subtotal
-        
-    if cust_state.lower() == "maharashtra":
+    # Intra-state (Maharashtra) sales split GST into CGST + SGST, otherwise IGST.
+    cust_state = (customer.get("state") or "Maharashtra").strip().lower()
+    if cust_state == "maharashtra":
+        half = round(tax_amount / 2, 2)
         invoice["taxes"] = [
-            {"ledger": "Output CGST @ 9%", "amount": tax_amount / 2},
-            {"ledger": "Output SGST @ 9%", "amount": tax_amount / 2}
+            {"ledger": "Output CGST @ 9%", "amount": half},
+            {"ledger": "Output SGST @ 9%", "amount": round(tax_amount - half, 2)},
         ]
     else:
-        invoice["taxes"] = [
-            {"ledger": "Output IGST @ 18%", "amount": tax_amount}
-        ]
+        invoice["taxes"] = [{"ledger": "Output IGST @ 18%", "amount": tax_amount}]
 
     return invoice
 
@@ -220,8 +259,12 @@ def create_payment(data: Dict[str, Any]) -> Dict[str, Any]:
         found = find_customer_by_name(data.get("customer"))
         if found:
             customer_id = found["id"]
+        else:
+            raise ValueError(f"Customer '{data.get('customer')}' not found")
     if not customer_id:
         raise ValueError("customer_id is required")
+    if float(data.get("amount") or 0) <= 0:
+        raise ValueError("Payment amount must be greater than zero")
 
     payment = {
         "id": data.get("id") or f"p{uuid4().hex[:8]}",

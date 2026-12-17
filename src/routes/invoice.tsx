@@ -6,16 +6,38 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
-  Plus, Trash2, FileText, Send, X, Save, BadgePercent, Camera, Upload, ScanLine, RotateCw, CheckCircle2,
+  Plus,
+  Trash2,
+  FileText,
+  Send,
+  X,
+  Save,
+  BadgePercent,
+  Camera,
+  Upload,
+  ScanLine,
+  RotateCw,
+  CheckCircle2,
 } from "lucide-react";
 import { customers, inventory, formatINR } from "@/lib/mock-data";
-import { Endpoints } from "@/lib/api";
+import { Endpoints, type OcrResult } from "@/lib/api";
 
 export const Route = createFileRoute("/invoice")({
   head: () => ({ meta: [{ title: "New Invoice — Tally AI" }] }),
@@ -32,8 +54,8 @@ function InvoiceForm() {
     { id: "1", itemId: inventory[0].id, qty: 2, price: inventory[0].price },
   ]);
   const [customerId, setCustomerId] = useState(customers[0].id);
-  const [invoiceDate, setInvoiceDate] = useState("2026-05-28");
-  const [ocrRes, setOcrRes] = useState<any>(null);
+  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [ocrRes, setOcrRes] = useState<OcrResult | null>(null);
   const [partyLedger, setPartyLedger] = useState("");
   const [salesLedger, setSalesLedger] = useState("Sales Account");
   const [discountPct, setDiscountPct] = useState(0);
@@ -44,7 +66,15 @@ function InvoiceForm() {
   const [ocrItems, setOcrItems] = useState<OcrItem[]>([]);
 
   const addLine = () =>
-    setLines((l) => [...l, { id: Math.random().toString(36).slice(2), itemId: inventory[0].id, qty: 1, price: inventory[0].price }]);
+    setLines((l) => [
+      ...l,
+      {
+        id: Math.random().toString(36).slice(2),
+        itemId: inventory[0].id,
+        qty: 1,
+        price: inventory[0].price,
+      },
+    ]);
   const removeLine = (id: string) => setLines((l) => l.filter((x) => x.id !== id));
 
   const subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
@@ -56,15 +86,16 @@ function InvoiceForm() {
   const sendToTally = async () => {
     try {
       const lineItems = lines.map((l) => ({ itemId: l.itemId, qty: l.qty, price: l.price }));
-      const payload = { 
-        amount: total, 
-        lineItems, 
-        status: "pending", 
+      const payload = {
+        amount: total,
+        lineItems,
+        status: "pending",
+        date: invoiceDate,
         customerId,
-        partyLedger: partyLedger || customers.find(c => c.id === customerId)?.company || "",
-        salesLedger
+        partyLedger: partyLedger || customers.find((c) => c.id === customerId)?.company || "",
+        salesLedger,
       };
-      const created = await Endpoints.createInvoice(payload as any);
+      const created = await Endpoints.createInvoice(payload);
       await Endpoints.sendInvoice({ number: created?.number ?? "" });
       toast.success("Invoice posted to Tally", { description: `Total ${formatINR(total)}` });
       setTimeout(() => navigate({ to: "/" }), 700);
@@ -74,7 +105,9 @@ function InvoiceForm() {
     }
   };
   const savePending = () => {
-    toast.info("Saved as pending (offline) — will sync when online", { description: "Visible in Sync Queue" });
+    toast.info("Saved as pending (offline) — will sync when online", {
+      description: "Visible in Sync Queue",
+    });
   };
   const cancel = () => navigate({ to: "/" });
 
@@ -102,7 +135,11 @@ function InvoiceForm() {
         setOcrItems(items);
         if (items.length) {
           const nextLines = items.map((item) => {
-            const match = inventory.find((inv) => inv.name.toLowerCase().includes(item.description.toLowerCase()));
+            const match = inventory.find(
+              (inv) =>
+                Boolean(item.description) &&
+                inv.name.toLowerCase().includes(item.description.toLowerCase()),
+            );
             return {
               id: Math.random().toString(36).slice(2),
               itemId: match?.id ?? inventory[0].id,
@@ -129,7 +166,11 @@ function InvoiceForm() {
       return;
     }
     const nextLines = ocrItems.map((item) => {
-      const match = inventory.find((inv) => inv.name.toLowerCase().includes(item.description.toLowerCase()));
+      const match = inventory.find(
+        (inv) =>
+          Boolean(item.description) &&
+          inv.name.toLowerCase().includes(item.description.toLowerCase()),
+      );
       return {
         id: Math.random().toString(36).slice(2),
         itemId: match?.id ?? inventory[0].id,
@@ -138,8 +179,13 @@ function InvoiceForm() {
       };
     });
     setLines(nextLines);
-    if (ocrRes?.customer) {
-      const matchedCust = customers.find((c) => c.company.toLowerCase().includes(ocrRes.customer.toLowerCase()) || c.name.toLowerCase().includes(ocrRes.customer.toLowerCase()));
+    const ocrCustomer = ocrRes?.customer?.trim().toLowerCase();
+    if (ocrCustomer) {
+      const matchedCust = customers.find(
+        (c) =>
+          c.company.toLowerCase().includes(ocrCustomer) ||
+          c.name.toLowerCase().includes(ocrCustomer),
+      );
       if (matchedCust) setCustomerId(matchedCust.id);
     }
     if (ocrRes?.date) {
@@ -178,17 +224,30 @@ function InvoiceForm() {
               </div>
               <div className="flex-1">
                 <p className="font-display text-base font-bold">Scan a bill to auto-fill</p>
-                <p className="text-xs text-muted-foreground">Use camera or upload — Tally AI extracts line items.</p>
+                <p className="text-xs text-muted-foreground">
+                  Use camera or upload — Tally AI extracts line items.
+                </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" className="rounded-full" onClick={() => fileRef.current?.click()}>
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => fileRef.current?.click()}
+                >
                   <Camera className="mr-1.5 h-4 w-4" /> Scan Bill
                 </Button>
-                <Button variant="outline" className="rounded-full" onClick={() => fileRef.current?.click()}>
+                <Button
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => fileRef.current?.click()}
+                >
                   <Upload className="mr-1.5 h-4 w-4" /> Upload Bill
                 </Button>
                 <input
-                  ref={fileRef} type="file" accept="image/*,application/pdf" hidden
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  hidden
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) startOcr("file", f);
@@ -205,17 +264,26 @@ function InvoiceForm() {
                 <div className="space-y-1.5">
                   <Label>Customer</Label>
                   <Select value={customerId} onValueChange={setCustomerId}>
-                    <SelectTrigger className="h-11 rounded-lg"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-11 rounded-lg">
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       {customers.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.company} — {c.name}</SelectItem>
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.company} — {c.name}
+                        </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-1.5">
                   <Label>Invoice Date</Label>
-                  <Input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className="h-11 rounded-lg" />
+                  <Input
+                    type="date"
+                    value={invoiceDate}
+                    onChange={(e) => setInvoiceDate(e.target.value)}
+                    className="h-11 rounded-lg"
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Invoice #</Label>
@@ -227,19 +295,19 @@ function InvoiceForm() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Party Ledger Name (Tally)</Label>
-                  <Input 
-                    value={partyLedger} 
-                    onChange={(e) => setPartyLedger(e.target.value)} 
-                    placeholder={customers.find(c => c.id === customerId)?.company} 
-                    className="h-11 rounded-lg" 
+                  <Input
+                    value={partyLedger}
+                    onChange={(e) => setPartyLedger(e.target.value)}
+                    placeholder={customers.find((c) => c.id === customerId)?.company}
+                    className="h-11 rounded-lg"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Sales Ledger Name (Tally)</Label>
-                  <Input 
-                    value={salesLedger} 
-                    onChange={(e) => setSalesLedger(e.target.value)} 
-                    className="h-11 rounded-lg" 
+                  <Input
+                    value={salesLedger}
+                    onChange={(e) => setSalesLedger(e.target.value)}
+                    className="h-11 rounded-lg"
                   />
                 </div>
               </div>
@@ -268,13 +336,21 @@ function InvoiceForm() {
                           value={line.itemId}
                           onValueChange={(v) => {
                             const it = inventory.find((i) => i.id === v)!;
-                            setLines((ls) => ls.map((l) => l.id === line.id ? { ...l, itemId: v, price: it.price } : l));
+                            setLines((ls) =>
+                              ls.map((l) =>
+                                l.id === line.id ? { ...l, itemId: v, price: it.price } : l,
+                              ),
+                            );
                           }}
                         >
-                          <SelectTrigger className="h-10 rounded-md bg-card"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="h-10 rounded-md bg-card">
+                            <SelectValue />
+                          </SelectTrigger>
                           <SelectContent>
                             {inventory.map((it) => (
-                              <SelectItem key={it.id} value={it.id}>{it.name}</SelectItem>
+                              <SelectItem key={it.id} value={it.id}>
+                                {it.name}
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
@@ -284,7 +360,13 @@ function InvoiceForm() {
                         <Input
                           type="number"
                           value={line.qty}
-                          onChange={(e) => setLines((ls) => ls.map((l) => l.id === line.id ? { ...l, qty: +e.target.value } : l))}
+                          onChange={(e) =>
+                            setLines((ls) =>
+                              ls.map((l) =>
+                                l.id === line.id ? { ...l, qty: +e.target.value } : l,
+                              ),
+                            )
+                          }
                           className="h-10 rounded-md bg-card text-right font-mono"
                         />
                       </div>
@@ -293,7 +375,13 @@ function InvoiceForm() {
                         <Input
                           type="number"
                           value={line.price}
-                          onChange={(e) => setLines((ls) => ls.map((l) => l.id === line.id ? { ...l, price: +e.target.value } : l))}
+                          onChange={(e) =>
+                            setLines((ls) =>
+                              ls.map((l) =>
+                                l.id === line.id ? { ...l, price: +e.target.value } : l,
+                              ),
+                            )
+                          }
                           className="h-10 rounded-md bg-card text-right font-mono"
                         />
                       </div>
@@ -305,7 +393,8 @@ function InvoiceForm() {
                       </div>
                       <div className="col-span-1 flex justify-end">
                         <Button
-                          variant="ghost" size="icon"
+                          variant="ghost"
+                          size="icon"
                           aria-label="Remove item"
                           onClick={() => removeLine(line.id)}
                           className="h-10 w-10 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
@@ -339,7 +428,10 @@ function InvoiceForm() {
             <CardContent className="p-6">
               <h3 className="font-display text-base font-bold">Summary</h3>
               <div className="mt-4 space-y-2.5 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="font-mono tabular-nums">{formatINR(subtotal)}</span></div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="font-mono tabular-nums">{formatINR(subtotal)}</span>
+                </div>
                 <div className="flex items-center justify-between">
                   <Dialog open={discountOpen} onOpenChange={setDiscountOpen}>
                     <DialogTrigger asChild>
@@ -348,32 +440,65 @@ function InvoiceForm() {
                       </button>
                     </DialogTrigger>
                     <DialogContent>
-                      <DialogHeader><DialogTitle>Apply Discount</DialogTitle></DialogHeader>
+                      <DialogHeader>
+                        <DialogTitle>Apply Discount</DialogTitle>
+                      </DialogHeader>
                       <div className="space-y-2">
                         <Label>Discount %</Label>
                         <Input
-                          type="number" min={0} max={100}
+                          type="number"
+                          min={0}
+                          max={100}
                           value={discountPct}
-                          onChange={(e) => setDiscountPct(Math.max(0, Math.min(100, +e.target.value)))}
+                          onChange={(e) =>
+                            setDiscountPct(Math.max(0, Math.min(100, +e.target.value)))
+                          }
                           className="h-11 rounded-lg font-mono"
                         />
                       </div>
                       <DialogFooter>
-                        <Button variant="outline" className="rounded-full" onClick={() => { setDiscountPct(0); setDiscountOpen(false); }}>Remove</Button>
-                        <Button className="rounded-full bg-primary" onClick={() => { setDiscountOpen(false); toast.success(`${discountPct}% discount applied`); }}>Apply</Button>
+                        <Button
+                          variant="outline"
+                          className="rounded-full"
+                          onClick={() => {
+                            setDiscountPct(0);
+                            setDiscountOpen(false);
+                          }}
+                        >
+                          Remove
+                        </Button>
+                        <Button
+                          className="rounded-full bg-primary"
+                          onClick={() => {
+                            setDiscountOpen(false);
+                            toast.success(`${discountPct}% discount applied`);
+                          }}
+                        >
+                          Apply
+                        </Button>
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
-                  <span className="font-mono tabular-nums text-destructive">−{formatINR(discount)}</span>
+                  <span className="font-mono tabular-nums text-destructive">
+                    −{formatINR(discount)}
+                  </span>
                 </div>
-                <div className="flex justify-between"><span className="text-muted-foreground">GST (18%)</span><span className="font-mono tabular-nums">{formatINR(tax)}</span></div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">GST (18%)</span>
+                  <span className="font-mono tabular-nums">{formatINR(tax)}</span>
+                </div>
                 <div className="my-3 h-px bg-border" />
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-medium">Total due</span>
-                  <span className="font-display text-2xl font-bold tabular-nums text-primary">{formatINR(total)}</span>
+                  <span className="font-display text-2xl font-bold tabular-nums text-primary">
+                    {formatINR(total)}
+                  </span>
                 </div>
               </div>
-              <Button className="mt-5 w-full rounded-full bg-primary shadow-elegant" onClick={sendToTally}>
+              <Button
+                className="mt-5 w-full rounded-full bg-primary shadow-elegant"
+                onClick={sendToTally}
+              >
                 <Send className="mr-1.5 h-4 w-4" /> Create & Send to Tally
               </Button>
               <Button variant="outline" className="mt-2 w-full rounded-full" onClick={savePending}>
@@ -388,7 +513,13 @@ function InvoiceForm() {
       </div>
 
       {/* OCR dialog */}
-      <Dialog open={ocrOpen} onOpenChange={(o) => { setOcrOpen(o); if (!o) setOcrState("idle"); }}>
+      <Dialog
+        open={ocrOpen}
+        onOpenChange={(o) => {
+          setOcrOpen(o);
+          if (!o) setOcrState("idle");
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -406,17 +537,29 @@ function InvoiceForm() {
               <div className="flex items-center gap-2 text-sm text-success">
                 <CheckCircle2 className="h-4 w-4" /> Text extracted
               </div>
-              <Textarea readOnly value={JSON.stringify(ocrRes, null, 2)} className="min-h-[180px] rounded-lg font-mono text-xs" />
+              <Textarea
+                readOnly
+                value={JSON.stringify(ocrRes, null, 2)}
+                className="min-h-[180px] rounded-lg font-mono text-xs"
+              />
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" className="rounded-full" onClick={() => fileRef.current?.click()}>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => fileRef.current?.click()}
+            >
               <RotateCw className="mr-1.5 h-4 w-4" /> Retry
             </Button>
             <Button variant="ghost" className="rounded-full" onClick={() => setOcrOpen(false)}>
               <X className="mr-1.5 h-4 w-4" /> Close
             </Button>
-            <Button className="rounded-full bg-primary" disabled={ocrState !== "done" || !ocrItems.length} onClick={useExtracted}>
+            <Button
+              className="rounded-full bg-primary"
+              disabled={ocrState !== "done" || !ocrItems.length}
+              onClick={useExtracted}
+            >
               <CheckCircle2 className="mr-1.5 h-4 w-4" /> Use Extracted Items
             </Button>
           </DialogFooter>

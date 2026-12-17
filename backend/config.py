@@ -11,3 +11,4 @@ UPLOAD_DIR = os.environ.get("UPLOAD_DIR", os.path.join(DATA_DIR, "uploads"))
 STT_MODEL = os.environ.get("STT_MODEL", "base")
 TALLY_ENDPOINT = os.environ.get("TALLY_ENDPOINT")
 OFFLINE_ONLY = os.environ.get("OFFLINE_ONLY", "true").lower() in {"1", "true", "yes"}
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")

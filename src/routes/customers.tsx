@@ -9,21 +9,49 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
-  Mail, Phone, Plus, Search, IndianRupee, BellRing, History,
-  Copy, Send, AlertTriangle, Clock, MessageSquare, Wallet,
+  Mail,
+  Phone,
+  Plus,
+  Search,
+  IndianRupee,
+  BellRing,
+  History,
+  Copy,
+  Send,
+  AlertTriangle,
+  Clock,
+  MessageSquare,
+  Wallet,
 } from "lucide-react";
-import { customers as seed, invoices as invSeed, formatINR, type Customer, type Invoice } from "@/lib/mock-data";
+import {
+  customers as seed,
+  invoices as invSeed,
+  formatINR,
+  type Customer,
+  type Invoice,
+} from "@/lib/mock-data";
 
 export const Route = createFileRoute("/customers")({
   head: () => ({ meta: [{ title: "Customers — Tally AI" }] }),
   component: Customers,
 });
 
-const initials = (n: string) => n.split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
+const initials = (n: string) =>
+  n
+    .split(" ")
+    .map((s) => s[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 const statusStyle: Record<string, string> = {
   active: "bg-success/15 text-success",
   overdue: "bg-destructive/15 text-destructive",
@@ -67,7 +95,8 @@ function Customers() {
 
   const filtered = list.filter((c) => {
     if (filter !== "All" && c.status !== filter.toLowerCase()) return false;
-    if (query && !`${c.name} ${c.company} ${c.email}`.toLowerCase().includes(query.toLowerCase())) return false;
+    if (query && !`${c.name} ${c.company} ${c.email}`.toLowerCase().includes(query.toLowerCase()))
+      return false;
     return true;
   });
 
@@ -84,7 +113,9 @@ function Customers() {
 
   const recordPayment = () => {
     if (!payOpen) return;
-    setList((xs) => xs.map((x) => (x.id === payOpen.id ? { ...x, balance: Math.max(0, x.balance - payAmt) } : x)));
+    setList((xs) =>
+      xs.map((x) => (x.id === payOpen.id ? { ...x, balance: Math.max(0, x.balance - payAmt) } : x)),
+    );
     toast.success(`Payment ${formatINR(payAmt)} recorded for ${payOpen.company}`);
     setPayOpen(null);
     setPayAmt(0);
@@ -97,7 +128,9 @@ function Customers() {
   };
   const sendReminder = () => {
     if (!remindOpen) return;
-    toast.success(`${channel} reminder sent to ${remindOpen.name} · ${formatINR(remindOpen.balance)} due`);
+    toast.success(
+      `${channel} reminder sent to ${remindOpen.name} · ${formatINR(remindOpen.balance)} due`,
+    );
     setRemindOpen(null);
   };
   const copyReminder = async () => {
@@ -111,14 +144,19 @@ function Customers() {
 
   const customerInvoices = (c: Customer | null): Invoice[] =>
     c ? invSeed.filter((i) => i.customer === c.company) : [];
-  const histList = customerInvoices(history).filter((i) => histFilter === "all" || i.status === histFilter);
+  const histList = customerInvoices(history).filter(
+    (i) => histFilter === "all" || i.status === histFilter,
+  );
 
   return (
     <AppShell
       title="Customers"
       subtitle={`${list.length} customers · ${formatINR(totalDue)} outstanding`}
       actions={
-        <Button className="rounded-full bg-primary shadow-elegant" onClick={() => toast.info("Add Customer form")}>
+        <Button
+          className="rounded-full bg-primary shadow-elegant"
+          onClick={() => toast.info("Add Customer form")}
+        >
           <Plus className="mr-1.5 h-4 w-4" /> Add Customer
         </Button>
       }
@@ -138,9 +176,13 @@ function Customers() {
             </div>
             <div className="flex gap-2">
               <Button
-                size="sm" variant="outline" className="rounded-full"
+                size="sm"
+                variant="outline"
+                className="rounded-full"
                 onClick={() => {
-                  receivables.filter((c) => c.days > 30).forEach((c) => toast.success(`Reminder queued: ${c.company}`));
+                  receivables
+                    .filter((c) => c.days > 30)
+                    .forEach((c) => toast.success(`Reminder queued: ${c.company}`));
                 }}
                 disabled={!receivables.some((c) => c.days > 30)}
               >
@@ -150,7 +192,9 @@ function Customers() {
           </div>
 
           {receivables.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No outstanding receivables 🎉</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No outstanding receivables 🎉
+            </p>
           ) : (
             <div className="divide-y divide-border/60">
               {receivables.slice(0, 6).map((c) => (
@@ -167,7 +211,9 @@ function Customers() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className={`font-mono text-sm font-bold tabular-nums ${c.days > 45 ? "text-destructive" : "text-foreground"}`}>
+                    <p
+                      className={`font-mono text-sm font-bold tabular-nums ${c.days > 45 ? "text-destructive" : "text-foreground"}`}
+                    >
                       {formatINR(c.balance)}
                     </p>
                     {c.days > 30 && (
@@ -177,10 +223,22 @@ function Customers() {
                     )}
                   </div>
                   <div className="flex gap-1">
-                    <Button size="sm" variant="outline" className="h-8 rounded-full px-2" onClick={() => openReminder(c)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 rounded-full px-2"
+                      onClick={() => openReminder(c)}
+                    >
                       <BellRing className="h-3.5 w-3.5" />
                     </Button>
-                    <Button size="sm" className="h-8 rounded-full bg-primary px-2" onClick={() => { setPayOpen(c); setPayAmt(c.balance); }}>
+                    <Button
+                      size="sm"
+                      className="h-8 rounded-full bg-primary px-2"
+                      onClick={() => {
+                        setPayOpen(c);
+                        setPayAmt(c.balance);
+                      }}
+                    >
                       <IndianRupee className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -203,7 +261,12 @@ function Customers() {
         </div>
         <div className="flex flex-wrap gap-2">
           {["All", "Active", "Overdue", "New"].map((t) => (
-            <Button key={t} variant={filter === t ? "default" : "outline"} className="rounded-full" onClick={() => setFilter(t)}>
+            <Button
+              key={t}
+              variant={filter === t ? "default" : "outline"}
+              className="rounded-full"
+              onClick={() => setFilter(t)}
+            >
               {t}
             </Button>
           ))}
@@ -226,23 +289,37 @@ function Customers() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate font-display text-base font-bold text-foreground">{c.company}</p>
+                      <p className="truncate font-display text-base font-bold text-foreground">
+                        {c.company}
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">{c.name}</p>
                     </div>
-                    <Badge className={`shrink-0 rounded-full border-0 capitalize ${statusStyle[c.status]}`}>{c.status}</Badge>
+                    <Badge
+                      className={`shrink-0 rounded-full border-0 capitalize ${statusStyle[c.status]}`}
+                    >
+                      {c.status}
+                    </Badge>
                   </div>
                 </div>
               </div>
 
               <div className="mt-4 space-y-1.5 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2 truncate"><Mail className="h-3.5 w-3.5" /> {c.email}</div>
-                <div className="flex items-center gap-2"><Phone className="h-3.5 w-3.5" /> {c.phone}</div>
+                <div className="flex items-center gap-2 truncate">
+                  <Mail className="h-3.5 w-3.5" /> {c.email}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="h-3.5 w-3.5" /> {c.phone}
+                </div>
               </div>
 
               <div className="mt-4 flex items-end justify-between border-t border-border/60 pt-3">
                 <div>
-                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Balance</p>
-                  <p className={`font-mono text-lg font-bold tabular-nums ${c.balance > 100000 ? "text-destructive" : "text-foreground"}`}>
+                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Balance
+                  </p>
+                  <p
+                    className={`font-mono text-lg font-bold tabular-nums ${c.balance > 100000 ? "text-destructive" : "text-foreground"}`}
+                  >
                     {formatINR(c.balance)}
                   </p>
                 </div>
@@ -255,15 +332,22 @@ function Customers() {
 
               <div className="mt-3 grid grid-cols-3 gap-1.5">
                 <Button
-                  size="sm" variant="outline" className="rounded-full"
-                  onClick={() => { setPayOpen(c); setPayAmt(c.balance); }}
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => {
+                    setPayOpen(c);
+                    setPayAmt(c.balance);
+                  }}
                   disabled={c.balance <= 0}
                 >
                   <IndianRupee className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Pay</span>
                 </Button>
                 <Button
-                  size="sm" variant="outline" className="rounded-full"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
                   onClick={() => openReminder(c)}
                   disabled={c.balance <= 0}
                 >
@@ -271,8 +355,13 @@ function Customers() {
                   <span className="hidden sm:inline">Remind</span>
                 </Button>
                 <Button
-                  size="sm" variant="outline" className="rounded-full"
-                  onClick={() => { setHistory(c); setHistFilter("all"); }}
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => {
+                    setHistory(c);
+                    setHistFilter("all");
+                  }}
                 >
                   <History className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">History</span>
@@ -286,7 +375,9 @@ function Customers() {
       {/* Record payment */}
       <Dialog open={!!payOpen} onOpenChange={(o) => !o && setPayOpen(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Record Payment · {payOpen?.company}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Record Payment · {payOpen?.company}</DialogTitle>
+          </DialogHeader>
           <div className="space-y-2">
             <Label>Amount (₹)</Label>
             <Input
@@ -300,8 +391,12 @@ function Customers() {
             </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" className="rounded-full" onClick={() => setPayOpen(null)}>Cancel</Button>
-            <Button className="rounded-full bg-primary" onClick={recordPayment}>Record Payment</Button>
+            <Button variant="outline" className="rounded-full" onClick={() => setPayOpen(null)}>
+              Cancel
+            </Button>
+            <Button className="rounded-full bg-primary" onClick={recordPayment}>
+              Record Payment
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -315,7 +410,13 @@ function Customers() {
             </DialogTitle>
             <DialogDescription>
               {remindOpen && (
-                <>Outstanding <span className="font-mono font-semibold text-foreground">{formatINR(remindOpen.balance)}</span> · {daysSince(remindOpen.lastInvoice)} days since {remindOpen.lastInvoice}</>
+                <>
+                  Outstanding{" "}
+                  <span className="font-mono font-semibold text-foreground">
+                    {formatINR(remindOpen.balance)}
+                  </span>{" "}
+                  · {daysSince(remindOpen.lastInvoice)} days since {remindOpen.lastInvoice}
+                </>
               )}
             </DialogDescription>
           </DialogHeader>
@@ -323,7 +424,8 @@ function Customers() {
           <div className="flex flex-wrap gap-2">
             {(["Email", "SMS", "WhatsApp"] as Channel[]).map((ch) => (
               <Button
-                key={ch} size="sm"
+                key={ch}
+                size="sm"
                 variant={channel === ch ? "default" : "outline"}
                 className="rounded-full"
                 onClick={() => setChannel(ch)}
@@ -364,19 +466,24 @@ function Customers() {
           <div className="flex flex-wrap gap-2">
             {(["all", "paid", "pending", "overdue"] as const).map((s) => (
               <Button
-                key={s} size="sm"
+                key={s}
+                size="sm"
                 variant={histFilter === s ? "default" : "outline"}
                 className="rounded-full capitalize"
                 onClick={() => setHistFilter(s)}
               >
-                {s} {s !== "all" && `(${customerInvoices(history).filter((i) => i.status === s).length})`}
+                {s}{" "}
+                {s !== "all" &&
+                  `(${customerInvoices(history).filter((i) => i.status === s).length})`}
               </Button>
             ))}
           </div>
 
           <div className="max-h-80 overflow-auto rounded-lg border border-border/60">
             {histList.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted-foreground">No invoices for this filter.</p>
+              <p className="p-6 text-center text-sm text-muted-foreground">
+                No invoices for this filter.
+              </p>
             ) : (
               <table className="w-full text-sm">
                 <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
@@ -392,9 +499,13 @@ function Customers() {
                     <tr key={i.id} className="border-t border-border/60">
                       <td className="p-2 font-mono text-xs">{i.number}</td>
                       <td className="p-2">{i.date}</td>
-                      <td className="p-2 text-right font-mono tabular-nums">{formatINR(i.amount)}</td>
+                      <td className="p-2 text-right font-mono tabular-nums">
+                        {formatINR(i.amount)}
+                      </td>
                       <td className="p-2">
-                        <Badge className={`rounded-full border-0 capitalize ${statusStyle[i.status === "paid" ? "active" : i.status === "overdue" ? "overdue" : "new"]}`}>
+                        <Badge
+                          className={`rounded-full border-0 capitalize ${statusStyle[i.status === "paid" ? "active" : i.status === "overdue" ? "overdue" : "new"]}`}
+                        >
                           {i.status}
                         </Badge>
                       </td>
@@ -407,11 +518,21 @@ function Customers() {
 
           <DialogFooter>
             {history && history.balance > 0 && (
-              <Button variant="outline" className="rounded-full" onClick={() => { const c = history; setHistory(null); openReminder(c); }}>
+              <Button
+                variant="outline"
+                className="rounded-full"
+                onClick={() => {
+                  const c = history;
+                  setHistory(null);
+                  openReminder(c);
+                }}
+              >
                 <BellRing className="mr-1 h-3.5 w-3.5" /> Send reminder
               </Button>
             )}
-            <Button className="rounded-full" onClick={() => setHistory(null)}>Close</Button>
+            <Button className="rounded-full" onClick={() => setHistory(null)}>
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

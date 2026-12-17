@@ -3,6 +3,7 @@ import sqlite3
 from uuid import uuid4
 
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 from flask_cors import CORS
 
 from db import get_db, init_db, now_iso
@@ -11,6 +12,7 @@ from routes import api as api_bp
 from services.tally_service import enqueue_invoice
 
 app = Flask(__name__)
+init_db()
 CORS(app)
 app.register_blueprint(api_bp, url_prefix="/api")
 
@@ -64,6 +66,9 @@ def not_found(_):
 
 @app.errorhandler(Exception)
 def on_error(err):
+    if isinstance(err, HTTPException):
+        return jsonify({"error": err.description}), err.code
+    app.logger.exception("Unhandled error")
     return jsonify({"error": str(err)}), 500
 
 
@@ -228,5 +233,4 @@ def assistant_summary():
 
 
 if __name__ == "__main__":
-    init_db()
     app.run(host="0.0.0.0", port=5000, debug=True)

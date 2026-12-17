@@ -1,5 +1,6 @@
 import json
 import urllib.request
+from xml.sax.saxutils import escape
 from typing import Dict, Any, Optional
 
 from config import TALLY_ENDPOINT, OFFLINE_ONLY
@@ -10,10 +11,12 @@ import repositories
 def build_invoice_xml(invoice: Dict[str, Any]) -> str:
     date_str = invoice.get("date") or now_iso()[:10]
     date_yyyymmdd = date_str.replace("-", "")
-    party_ledger = invoice.get("party_ledger") or "Customer Ledger Name"
-    sales_ledger = invoice.get("sales_ledger") or "Sales Account"
+    party_ledger = escape(invoice.get("party_ledger") or "Customer Ledger Name")
+    sales_ledger = escape(invoice.get("sales_ledger") or "Sales Account")
     
-    subtotal = sum((li.get("qty") or 0) * (li.get("price") or 0) for li in invoice.get("line_items", []))
+    subtotal = invoice.get("subtotal") or sum(
+        (li.get("qty") or 0) * (li.get("price") or 0) for li in invoice.get("line_items", [])
+    )
     if subtotal == 0:
         subtotal = invoice.get('amount', 0)
         
@@ -34,7 +37,7 @@ def build_invoice_xml(invoice: Dict[str, Any]) -> str:
           <VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Accounting Voucher View">
             <DATE>{date_yyyymmdd}</DATE>
             <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
-            <VOUCHERNUMBER>{invoice.get('number', '')}</VOUCHERNUMBER>
+            <VOUCHERNUMBER>{escape(invoice.get('number', ''))}</VOUCHERNUMBER>
             <PARTYLEDGERNAME>{party_ledger}</PARTYLEDGERNAME>
             <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
             
@@ -50,7 +53,7 @@ def build_invoice_xml(invoice: Dict[str, Any]) -> str:
               <AMOUNT>{subtotal}</AMOUNT>"""
 
     for li in invoice.get("line_items", []):
-        item_name = li.get("item_name") or "Unknown Item"
+        item_name = escape(li.get("item_name") or "Unknown Item")
         qty = li.get("qty", 0)
         price = li.get("price", 0)
         amount = qty * price
@@ -70,7 +73,7 @@ def build_invoice_xml(invoice: Dict[str, Any]) -> str:
     for tax in invoice.get("taxes", []):
         xml += f"""
             <ALLLEDGERENTRIES.LIST>
-              <LEDGERNAME>{tax['ledger']}</LEDGERNAME>
+              <LEDGERNAME>{escape(tax['ledger'])}</LEDGERNAME>
               <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
               <AMOUNT>{tax['amount']}</AMOUNT>
             </ALLLEDGERENTRIES.LIST>"""
