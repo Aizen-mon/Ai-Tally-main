@@ -13,8 +13,7 @@ def list_queue(status: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 def retry_failed() -> Dict[str, Any]:
-    failed = repositories.list_sync_queue("failed")
-    results = []
-    for item in failed:
-        results.append(attempt_sync(item))
-    return {"count": len(failed), "results": results}
+    """Push every pending or failed item to Tally."""
+    items = repositories.list_sync_queue("pending") + repositories.list_sync_queue("failed")
+    results = [attempt_sync(item) for item in items]
+    return {"count": len(items), "results": results}

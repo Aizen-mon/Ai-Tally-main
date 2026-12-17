@@ -1,4 +1,6 @@
 import os
+
+from config import GEMINI_MODEL
 import json
 from typing import Dict, Any
 
@@ -19,8 +21,7 @@ def process_ocr(file_path: str) -> Dict[str, Any]:
 
     try:
         genai.configure(api_key=api_key)
-        # We use gemini-1.5-flash as it is fast and excellent at OCR
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(GEMINI_MODEL)
         
         image = Image.open(file_path)
         

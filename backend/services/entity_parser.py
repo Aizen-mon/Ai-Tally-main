@@ -1,6 +1,8 @@
 import re
 from typing import Dict, Any
 import os
+
+from config import GEMINI_MODEL
 import json
 
 try:
@@ -121,7 +123,7 @@ def parse_text(text: str) -> Dict[str, Any]:
 
     try:
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(GEMINI_MODEL)
         prompt = f"""
         You are an AI assistant for a Tally integration app.
         Map the following user text to an intent and extract entities.

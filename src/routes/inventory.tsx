@@ -7,12 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Plus, Search, AlertTriangle, Pencil, Download, RefreshCw,
-} from "lucide-react";
+import { Plus, Search, AlertTriangle, Pencil, Download, RefreshCw } from "lucide-react";
 import { inventory as seed, formatINR, type InventoryItem } from "@/lib/mock-data";
 import { Endpoints } from "@/lib/api";
 
@@ -31,7 +34,9 @@ function Inventory() {
 
   useEffect(() => {
     Endpoints.inventory()
-      .then((data) => { if (Array.isArray(data) && data.length) setItems(data); })
+      .then((data) => {
+        if (Array.isArray(data) && data.length) setItems(data);
+      })
       .catch((e) => {
         console.warn("Backend unreachable, using mock data:", e);
         toast.warning("Backend offline — showing demo data");
@@ -42,7 +47,8 @@ function Inventory() {
     return items.filter((i) => {
       if (cat !== "All" && i.category !== cat) return false;
       if (lowOnly && i.stock > i.reorderLevel) return false;
-      if (query && !`${i.name} ${i.sku} ${i.category}`.toLowerCase().includes(query.toLowerCase())) return false;
+      if (query && !`${i.name} ${i.sku} ${i.category}`.toLowerCase().includes(query.toLowerCase()))
+        return false;
       return true;
     });
   }, [items, query, cat, lowOnly]);
@@ -52,12 +58,16 @@ function Inventory() {
 
   const exportCsv = () => {
     const rows = [["SKU", "Name", "Category", "Price", "Stock", "Unit"]];
-    items.forEach((i) => rows.push([i.sku, i.name, i.category, String(i.price), String(i.stock), i.unit]));
+    items.forEach((i) =>
+      rows.push([i.sku, i.name, i.category, String(i.price), String(i.stock), i.unit]),
+    );
     const csv = rows.map((r) => r.join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = "inventory.csv"; a.click();
+    a.href = url;
+    a.download = "inventory.csv";
+    a.click();
     URL.revokeObjectURL(url);
     toast.success("Inventory exported");
   };
@@ -78,7 +88,10 @@ function Inventory() {
           <Button variant="outline" className="rounded-full" onClick={exportCsv}>
             <Download className="mr-1.5 h-4 w-4" /> Export / Sync
           </Button>
-          <Button className="rounded-full bg-primary shadow-elegant" onClick={() => toast.info("Add Item dialog")}>
+          <Button
+            className="rounded-full bg-primary shadow-elegant"
+            onClick={() => toast.info("Add Item dialog")}
+          >
             <Plus className="mr-1.5 h-4 w-4" /> Add Item
           </Button>
         </>
@@ -91,10 +104,19 @@ function Inventory() {
               <AlertTriangle className="h-4 w-4 text-warning-foreground" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-semibold">{lowStock.length} item{lowStock.length > 1 ? "s" : ""} below reorder level</p>
-              <p className="text-xs text-muted-foreground">{lowStock.map((l) => l.name).join(" · ")}</p>
+              <p className="text-sm font-semibold">
+                {lowStock.length} item{lowStock.length > 1 ? "s" : ""} below reorder level
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {lowStock.map((l) => l.name).join(" · ")}
+              </p>
             </div>
-            <Button size="sm" variant="outline" className="rounded-full border-warning/60" onClick={() => toast.success("Reorder draft created")}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full border-warning/60"
+              onClick={() => toast.success("Reorder draft created")}
+            >
               Reorder all
             </Button>
           </CardContent>
@@ -113,7 +135,12 @@ function Inventory() {
         </div>
         <div className="flex flex-wrap gap-2">
           {["All", "Stationery", "Hardware", "Paper"].map((t) => (
-            <Button key={t} variant={cat === t ? "default" : "outline"} className="rounded-full" onClick={() => setCat(t)}>
+            <Button
+              key={t}
+              variant={cat === t ? "default" : "outline"}
+              className="rounded-full"
+              onClick={() => setCat(t)}
+            >
               {t}
             </Button>
           ))}
@@ -147,32 +174,48 @@ function Inventory() {
                   const low = it.stock <= it.reorderLevel;
                   return (
                     <tr key={it.id} className="transition-colors hover:bg-muted/30">
-                      <td className="px-5 py-3.5 font-mono text-xs text-muted-foreground">{it.sku}</td>
+                      <td className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+                        {it.sku}
+                      </td>
                       <td className="px-5 py-3.5 font-medium text-foreground">{it.name}</td>
                       <td className="px-5 py-3.5 text-muted-foreground">{it.category}</td>
-                      <td className="px-5 py-3.5 text-right font-mono tabular-nums">{formatINR(it.price)}</td>
+                      <td className="px-5 py-3.5 text-right font-mono tabular-nums">
+                        {formatINR(it.price)}
+                      </td>
                       <td className="px-5 py-3.5 text-right font-mono tabular-nums">
                         {it.stock} <span className="text-xs text-muted-foreground">{it.unit}</span>
                       </td>
                       <td className="px-5 py-3.5">
-                        <Badge className={`rounded-full border-0 ${low ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"}`}>
+                        <Badge
+                          className={`rounded-full border-0 ${low ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"}`}
+                        >
                           {low ? "Low stock" : "In stock"}
                         </Badge>
                       </td>
                       <td className="px-5 py-3.5 text-right">
-                        <Dialog open={editing?.id === it.id} onOpenChange={(o) => { if (!o) setEditing(null); }}>
+                        <Dialog
+                          open={editing?.id === it.id}
+                          onOpenChange={(o) => {
+                            if (!o) setEditing(null);
+                          }}
+                        >
                           <DialogTrigger asChild>
                             <Button
                               size="sm"
                               variant="outline"
                               className="rounded-full"
-                              onClick={() => { setEditing(it); setStockDraft(it.stock); }}
+                              onClick={() => {
+                                setEditing(it);
+                                setStockDraft(it.stock);
+                              }}
                             >
                               <Pencil className="mr-1.5 h-3.5 w-3.5" /> Update Stock
                             </Button>
                           </DialogTrigger>
                           <DialogContent>
-                            <DialogHeader><DialogTitle>Update Stock · {it.name}</DialogTitle></DialogHeader>
+                            <DialogHeader>
+                              <DialogTitle>Update Stock · {it.name}</DialogTitle>
+                            </DialogHeader>
                             <div className="space-y-2">
                               <Label>New stock ({it.unit})</Label>
                               <Input
@@ -181,10 +224,18 @@ function Inventory() {
                                 onChange={(e) => setStockDraft(+e.target.value)}
                                 className="h-11 rounded-lg font-mono"
                               />
-                              <p className="text-xs text-muted-foreground">Reorder level: {it.reorderLevel}</p>
+                              <p className="text-xs text-muted-foreground">
+                                Reorder level: {it.reorderLevel}
+                              </p>
                             </div>
                             <DialogFooter>
-                              <Button variant="outline" className="rounded-full" onClick={() => setEditing(null)}>Cancel</Button>
+                              <Button
+                                variant="outline"
+                                className="rounded-full"
+                                onClick={() => setEditing(null)}
+                              >
+                                Cancel
+                              </Button>
                               <Button className="rounded-full bg-primary" onClick={saveStock}>
                                 <RefreshCw className="mr-1.5 h-4 w-4" /> Save
                               </Button>
@@ -196,7 +247,14 @@ function Inventory() {
                   );
                 })}
                 {filtered.length === 0 && (
-                  <tr><td colSpan={7} className="px-5 py-10 text-center text-sm text-muted-foreground">No items match your filters.</td></tr>
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-5 py-10 text-center text-sm text-muted-foreground"
+                    >
+                      No items match your filters.
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

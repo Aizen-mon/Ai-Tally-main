@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { Card } from "@/components/ui/card";
@@ -8,8 +8,18 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Endpoints } from "@/lib/api";
 import {
-  Sparkles, Send, FileText, Users, Package, TrendingUp,
-  Mic, MicOff, Keyboard, Volume2, VolumeX, Trash2,
+  Sparkles,
+  Send,
+  FileText,
+  Users,
+  Package,
+  TrendingUp,
+  Mic,
+  MicOff,
+  Keyboard,
+  Volume2,
+  VolumeX,
+  Trash2,
 } from "lucide-react";
 
 export const Route = createFileRoute("/assistant")({
@@ -20,9 +30,17 @@ export const Route = createFileRoute("/assistant")({
 type Msg = { id: string; role: "user" | "ai"; text: string };
 
 const seed: Msg[] = [
-  { id: "m1", role: "ai", text: "Good morning, Rohan. You have 3 invoices going overdue this week — totalling ₹4.6L. Want me to draft polite reminders?" },
+  {
+    id: "m1",
+    role: "ai",
+    text: "Good morning, Rohan. You have 3 invoices going overdue this week — totalling ₹4.6L. Want me to draft polite reminders?",
+  },
   { id: "m2", role: "user", text: "Yes. Also tell me which item is running low." },
-  { id: "m3", role: "ai", text: "Drafted 3 reminders (ready to review). Low stock: Invoice Printer Ribbon (6 left, reorder at 12) and Carbon Receipt Pad (18, reorder at 20)." },
+  {
+    id: "m3",
+    role: "ai",
+    text: "Drafted 3 reminders (ready to review). Low stock: Invoice Printer Ribbon (6 left, reorder at 12) and Carbon Receipt Pad (18, reorder at 20).",
+  },
 ];
 
 const suggestions = [
@@ -32,13 +50,29 @@ const suggestions = [
   { icon: TrendingUp, label: "Forecast next quarter" },
 ];
 
+// Minimal typings for the Web Speech API, which TypeScript's DOM lib doesn't ship.
+type SpeechRecognitionEventLike = {
+  results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+};
+type SpeechRecognitionLike = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
 function Assistant() {
   const [msgs, setMsgs] = useState<Msg[]>(seed);
   const [input, setInput] = useState("");
   const [listening, setListening] = useState(false);
   const [muted, setMuted] = useState(false);
   const [manualMode, setManualMode] = useState(true);
-  const recRef = (Assistant as any)._recRef || ((Assistant as any)._recRef = { current: null as any });
+  const recRef = useRef<SpeechRecognitionLike | null>(null);
 
   const speak = (text: string) => {
     if (muted || typeof window === "undefined" || !window.speechSynthesis) return;
@@ -58,7 +92,10 @@ function Assistant() {
     ]);
     setInput("");
     try {
-      const res = await Endpoints.parse(text) as { response?: string; result?: { message?: string } };
+      const res = (await Endpoints.parse(text)) as {
+        response?: string;
+        result?: { message?: string };
+      };
       const reply = res?.response || res?.result?.message || "Done.";
       setMsgs((m) => m.map((msg) => (msg.id === aiId ? { ...msg, text: reply } : msg)));
       speak(reply);
@@ -71,9 +108,14 @@ function Assistant() {
   };
 
   const toggleMic = () => {
-    const SR: any =
-      typeof window !== "undefined" &&
-      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    const w =
+      typeof window !== "undefined"
+        ? (window as unknown as {
+            SpeechRecognition?: SpeechRecognitionCtor;
+            webkitSpeechRecognition?: SpeechRecognitionCtor;
+          })
+        : undefined;
+    const SR = w?.SpeechRecognition || w?.webkitSpeechRecognition;
     if (!SR) {
       toast.error("Voice input isn't supported in this browser. Try Chrome or Edge.");
       return;
@@ -87,8 +129,10 @@ function Assistant() {
     rec.lang = "en-IN";
     rec.interimResults = true;
     rec.continuous = false;
-    rec.onresult = (e: any) => {
-      const transcript = Array.from(e.results).map((r: any) => r[0].transcript).join("");
+    rec.onresult = (e) => {
+      const transcript = Array.from(e.results)
+        .map((r) => r[0].transcript)
+        .join("");
       setInput(transcript);
       if (e.results[0].isFinal) {
         send(transcript);
@@ -122,7 +166,11 @@ function Assistant() {
       actions={
         <>
           <Button variant="outline" size="sm" className="rounded-full" onClick={toggleMute}>
-            {muted ? <VolumeX className="mr-1.5 h-4 w-4" /> : <Volume2 className="mr-1.5 h-4 w-4" />}
+            {muted ? (
+              <VolumeX className="mr-1.5 h-4 w-4" />
+            ) : (
+              <Volume2 className="mr-1.5 h-4 w-4" />
+            )}
             {muted ? "Unmute" : "Mute"}
           </Button>
           <Button variant="outline" size="sm" className="rounded-full" onClick={clearChat}>
@@ -143,15 +191,22 @@ function Assistant() {
                 Connected to your ledger · {muted ? "Voice off" : "Voice on"}
               </p>
             </div>
-            <Badge className="ml-auto rounded-full border-0 bg-success/15 text-success">Online</Badge>
+            <Badge className="ml-auto rounded-full border-0 bg-success/15 text-success">
+              Online
+            </Badge>
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
             {msgs.length === 0 && (
-              <p className="mt-8 text-center text-sm text-muted-foreground">No messages yet. Ask something below.</p>
+              <p className="mt-8 text-center text-sm text-muted-foreground">
+                No messages yet. Ask something below.
+              </p>
             )}
             {msgs.map((m, i) => (
-              <div key={i} className={`reveal flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div
+                key={i}
+                className={`reveal flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+              >
                 <div
                   className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-soft ${
                     m.role === "user"
@@ -168,13 +223,18 @@ function Assistant() {
           <div className="border-t border-border/60 p-4">
             <form
               className="flex items-center gap-2"
-              onSubmit={(e) => { e.preventDefault(); send(input); }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                send(input);
+              }}
             >
               <Button
                 type="button"
                 size="icon"
                 variant="ghost"
-                onClick={() => { setManualMode(true); }}
+                onClick={() => {
+                  setManualMode(true);
+                }}
                 aria-label="Manual keyboard entry"
                 className={`h-11 w-11 rounded-full ${manualMode ? "bg-accent/15 text-accent" : ""}`}
                 title="Keyboard entry"
@@ -201,7 +261,12 @@ function Assistant() {
               >
                 {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </Button>
-              <Button type="submit" size="icon" aria-label="Send" className="h-11 w-11 rounded-full bg-primary shadow-elegant">
+              <Button
+                type="submit"
+                size="icon"
+                aria-label="Send"
+                className="h-11 w-11 rounded-full bg-primary shadow-elegant"
+              >
                 <Send className="h-4 w-4" />
               </Button>
             </form>
@@ -212,7 +277,9 @@ function Assistant() {
           <Card className="reveal reveal-2 border-border/60 bg-gradient-navy p-5 text-primary-foreground shadow-elegant">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-gold" />
-              <span className="text-xs uppercase tracking-widest text-primary-foreground/70">Today's brief</span>
+              <span className="text-xs uppercase tracking-widest text-primary-foreground/70">
+                Today's brief
+              </span>
             </div>
             <p className="mt-3 font-display text-lg leading-snug">
               Revenue is up 11.7% MoM. Cash position healthy at ₹18.2L.
@@ -220,7 +287,9 @@ function Assistant() {
           </Card>
 
           <Card className="reveal reveal-3 border-border/60 p-4 shadow-soft">
-            <p className="mb-3 text-xs uppercase tracking-widest text-muted-foreground">Try asking</p>
+            <p className="mb-3 text-xs uppercase tracking-widest text-muted-foreground">
+              Try asking
+            </p>
             <div className="space-y-2">
               {suggestions.map((s) => (
                 <button

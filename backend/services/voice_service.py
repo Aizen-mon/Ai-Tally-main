@@ -7,7 +7,7 @@ from services.workflow_engine import WorkflowEngine
 def process_text(text: str) -> Dict[str, Any]:
     parsed = parse_text(text)
     engine = WorkflowEngine()
-    result = engine.run(parsed["intent"], parsed["entities"])
+    result = engine.run(parsed["intent"], {**parsed["entities"], "_raw": parsed["raw"]})
     response_text = _build_response(parsed, result)
     return {
         "input": parsed["raw"],
@@ -24,6 +24,9 @@ def _build_response(parsed: Dict[str, Any], result: Dict[str, Any]) -> str:
     if result.get("action") == "invoice_created":
         inv = result["data"]["invoice"]
         return f"Invoice {inv['number']} created for {parsed['entities'].get('customer', '')}."
+    if result.get("action") == "stock_updated":
+        item = result.get("data", {}).get("item", {})
+        return f"{item.get('name', 'Item')} stock is now {item.get('stock', 0)}."
     if result.get("action") == "payment_recorded":
         return "Payment recorded."
     if result.get("action") == "low_stock":

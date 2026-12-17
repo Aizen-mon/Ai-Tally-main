@@ -69,11 +69,18 @@ export function AppShell({
               >
                 <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
               </Button>
-              <Button variant="ghost" size="icon" className="rounded-full" aria-label="Notifications">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full"
+                aria-label="Notifications"
+              >
                 <Bell className="h-4 w-4" />
               </Button>
               <Avatar className="ml-1 h-9 w-9 ring-2 ring-border">
-                <AvatarFallback className="bg-gradient-navy text-primary-foreground">RM</AvatarFallback>
+                <AvatarFallback className="bg-gradient-navy text-primary-foreground">
+                  RM
+                </AvatarFallback>
               </Avatar>
             </div>
           </header>
@@ -85,9 +92,7 @@ export function AppShell({
                   <h1 className="font-display text-3xl font-bold tracking-tight text-foreground md:text-4xl">
                     {title}
                   </h1>
-                  {subtitle && (
-                    <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p>
-                  )}
+                  {subtitle && <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p>}
                 </div>
                 {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
               </div>

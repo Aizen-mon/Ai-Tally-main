@@ -7,7 +7,10 @@
 const BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:5000/api";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -38,9 +41,35 @@ export const api = {
 // Typed endpoint helpers — extend as you wire more screens.
 import type { InventoryItem, Customer, Invoice } from "./mock-data";
 
+export type DashboardSummary = {
+  customers: number;
+  revenue: number;
+  outstanding: number;
+  lowStockItems: number;
+};
+
+export type OcrResult = {
+  text?: string;
+  error?: string;
+  customer?: string;
+  date?: string;
+  amount?: number;
+  items?: { description: string; qty: number; price: number }[];
+};
+
+export type CreateInvoicePayload = {
+  customerId: string;
+  amount?: number;
+  status?: string;
+  date?: string;
+  partyLedger?: string;
+  salesLedger?: string;
+  lineItems: { itemId: string; qty: number; price: number }[];
+};
+
 export const Endpoints = {
   // Dashboard
-  dashboardSummary: () => api.get<unknown>("/dashboard_summary"),
+  dashboardSummary: () => api.get<DashboardSummary>("/dashboard_summary"),
   recentActivity: () => api.get<unknown[]>("/recent_activity"),
   tallySnapshot: () => api.get<unknown>("/tally_snapshot"),
 
@@ -58,7 +87,7 @@ export const Endpoints = {
   // Invoices
   invoices: () => api.get<Invoice[]>("/invoices"),
   invoice: (id: string) => api.get<Invoice>(`/invoices/${id}`),
-  createInvoice: (inv: Partial<Invoice>) => api.post<Invoice>("/invoices", inv),
+  createInvoice: (inv: CreateInvoicePayload) => api.post<Invoice>("/invoices", inv),
   sendInvoice: (payload: unknown) => api.post<{ ok: boolean }>("/send_invoice", payload),
 
   // Assistant
@@ -69,14 +98,10 @@ export const Endpoints = {
 
   // OCR / Voice
   ocrProcess: (form: FormData) =>
-    fetch(`${import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:5000/api"}/ocr/process`, {
-      method: "POST",
-      body: form,
-    }).then((r) => r.json()),
+    fetch(`${BASE}/ocr/process`, { method: "POST", body: form }).then(
+      (r) => r.json() as Promise<OcrResult>,
+    ),
   voiceTranscribe: (form: FormData) =>
-    fetch(`${import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:5000/api"}/voice/transcribe`, {
-      method: "POST",
-      body: form,
-    }).then((r) => r.json()),
+    fetch(`${BASE}/voice/transcribe`, { method: "POST", body: form }).then((r) => r.json()),
   voiceProcess: (payload: unknown) => api.post<unknown>("/voice/process", payload),
 };

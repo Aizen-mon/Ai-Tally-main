@@ -45,7 +45,11 @@ function SyncPage() {
       subtitle={`${pending} pending · ${failed} failed`}
       actions={
         <>
-          <Button variant="outline" className="rounded-full" onClick={() => toast.info("Queue refreshed")}>
+          <Button
+            variant="outline"
+            className="rounded-full"
+            onClick={() => toast.info("Queue refreshed")}
+          >
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
           <Button className="rounded-full bg-primary shadow-elegant" onClick={retryAll}>
@@ -77,14 +81,19 @@ function SyncPage() {
                     it.status === "done"
                       ? "bg-success/15 text-success"
                       : it.status === "failed"
-                      ? "bg-destructive/15 text-destructive"
-                      : "bg-warning/20 text-warning-foreground"
+                        ? "bg-destructive/15 text-destructive"
+                        : "bg-warning/20 text-warning-foreground"
                   }`}
                 >
                   {it.status}
                 </Badge>
                 {it.status === "failed" && (
-                  <Button size="sm" variant="outline" className="rounded-full" onClick={() => retryOne(it.id)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => retryOne(it.id)}
+                  >
                     <RotateCw className="mr-1.5 h-3.5 w-3.5" /> Retry
                   </Button>
                 )}

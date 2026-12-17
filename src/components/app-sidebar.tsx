@@ -49,8 +49,12 @@ export function AppSidebar() {
           </div>
           {!collapsed && (
             <div className="flex flex-col leading-tight">
-              <span className="font-display text-base font-bold text-sidebar-foreground">Tally</span>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/60">AI Suite</span>
+              <span className="font-display text-base font-bold text-sidebar-foreground">
+                Tally
+              </span>
+              <span className="text-[10px] uppercase tracking-[0.18em] text-sidebar-foreground/60">
+                AI Suite
+              </span>
             </div>
           )}
         </div>

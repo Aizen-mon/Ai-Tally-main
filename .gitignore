@@ -30,3 +30,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Python backend
+__pycache__/
+*.pyc
+.venv/
+venv/
+backend/.env
+.env
+backend/data/*.db
+backend/data/uploads/

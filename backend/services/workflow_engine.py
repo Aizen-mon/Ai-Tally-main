@@ -1,10 +1,17 @@
 from typing import Dict, Any
 
 import repositories
+from services.tally_service import enqueue_invoice
 
 
 class WorkflowEngine:
     def run(self, intent: str, entities: Dict[str, Any]) -> Dict[str, Any]:
+        try:
+            return self._dispatch(intent, entities)
+        except ValueError as exc:
+            return {"status": "error", "message": str(exc)}
+
+    def _dispatch(self, intent: str, entities: Dict[str, Any]) -> Dict[str, Any]:
         if intent == "create_invoice":
             return self._create_invoice(entities)
         if intent == "record_payment":
@@ -38,7 +45,9 @@ class WorkflowEngine:
         item = entities.get("item") or "Misc Item"
         qty = entities.get("qty") or 1
         amount = entities.get("amount") or 0
-        price = amount / qty if qty else amount
+        if not amount:
+            return {"status": "error", "message": "Please tell me the invoice amount"}
+        price = amount / qty
 
         invoice = repositories.create_invoice(
             {
@@ -49,6 +58,7 @@ class WorkflowEngine:
                 ],
             }
         )
+        enqueue_invoice(invoice)
 
         return {
             "status": "ok",
@@ -80,8 +90,15 @@ class WorkflowEngine:
         item = repositories.find_inventory_by_name(entities.get("item"))
         if not item:
             return {"status": "error", "message": "Item not found"}
-        qty = entities.get("qty") or item["stock"]
-        updated = repositories.update_inventory_stock(item["id"], qty)
+        qty = int(entities.get("qty") or 0)
+        raw = (entities.get("_raw") or "").lower()
+        if any(k in raw for k in ["add", "received", "increase"]):
+            new_stock = item["stock"] + qty
+        elif any(k in raw for k in ["reduce", "remove", "sold", "decrease"]):
+            new_stock = max(item["stock"] - qty, 0)
+        else:
+            new_stock = qty if qty else item["stock"]
+        updated = repositories.update_inventory_stock(item["id"], new_stock)
         return {
             "status": "ok",
             "action": "stock_updated",
@@ -99,6 +116,9 @@ class WorkflowEngine:
         }
 
     def _customer_balance(self, entities: Dict[str, Any]) -> Dict[str, Any]:
+        # The regex parser often puts "balance of X" into the item slot.
+        if not entities.get("customer") and entities.get("item"):
+            entities = {**entities, "customer": entities["item"]}
         if not entities.get("customer"):
             return {"status": "error", "message": "Customer name is required"}
         customer = repositories.find_customer_by_name(entities.get("customer"))
