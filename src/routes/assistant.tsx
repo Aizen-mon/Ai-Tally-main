@@ -66,6 +66,10 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 function Assistant() {
   const [msgs, setMsgs] = useState<Msg[]>(seed);
   const refreshAll = useRefreshAll();
+  const { data: status, isError: offline } = useQuery({
+    queryKey: ["assistantStatus"],
+    queryFn: () => Endpoints.assistantStatus(),
+  });
   const { data: summary } = useQuery({
     queryKey: ["dashboardSummary"],
     queryFn: () => Endpoints.dashboardSummary(),
@@ -195,8 +199,21 @@ function Assistant() {
                 Connected to your ledger · {muted ? "Voice off" : "Voice on"}
               </p>
             </div>
-            <Badge className="ml-auto rounded-full border-0 bg-success/15 text-success">
-              Online
+            <Badge
+              title={
+                status?.ai === "basic"
+                  ? "No Gemini key: using the built-in parser. Add GEMINI_API_KEY to backend/.env for AI."
+                  : undefined
+              }
+              className={`ml-auto rounded-full border-0 ${
+                offline
+                  ? "bg-destructive/15 text-destructive"
+                  : status?.ai === "basic"
+                    ? "bg-warning/20 text-warning-foreground"
+                    : "bg-success/15 text-success"
+              }`}
+            >
+              {offline ? "Offline" : status?.ai === "basic" ? "Basic mode" : "AI online"}
             </Badge>
           </div>
 

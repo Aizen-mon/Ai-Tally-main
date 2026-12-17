@@ -598,14 +598,28 @@ function InvoiceForm() {
           )}
           {ocrState === "done" && (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-sm text-success">
-                <CheckCircle2 className="h-4 w-4" /> Text extracted
-              </div>
-              <Textarea
-                readOnly
-                value={JSON.stringify(ocrRes, null, 2)}
-                className="min-h-[180px] rounded-lg font-mono text-xs"
-              />
+              {ocrItems.length ? (
+                <>
+                  <div className="flex items-center gap-2 text-sm text-success">
+                    <CheckCircle2 className="h-4 w-4" /> Found {ocrItems.length} item(s)
+                    {ocrRes?.customer ? ` for ${ocrRes.customer}` : ""}
+                  </div>
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border/60 text-sm">
+                    {ocrItems.map((it, i) => (
+                      <li key={i} className="flex justify-between px-3 py-2">
+                        <span>
+                          {it.description} × {it.qty}
+                        </span>
+                        <span className="font-mono">{formatINR(it.qty * it.price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {ocrText || "No items were found on this bill."}
+                </p>
+              )}
             </div>
           )}
           <DialogFooter>

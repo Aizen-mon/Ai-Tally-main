@@ -158,6 +158,6 @@ def parse_text(text: str) -> Dict[str, Any]:
             "raw": text
         }
     except Exception as exc:
-        print(f"Gemini parsing failed: {exc}")
+        print(f"Gemini parsing failed, using basic parser: {str(exc).splitlines()[0][:200]}")
         return _regex_parse_text(text)
 

@@ -1,10 +1,14 @@
 # Backend (Flask + SQLite)
 
+The easiest way to run it is from the project root: `npm run setup`, then `npm run demo`.
+The steps below run the backend on its own.
+
 ## Setup
 
 ```bash
 python -m venv .venv
-.venv\\Scripts\\activate
+.venv\Scripts\activate        # Windows
+source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
 ```
 

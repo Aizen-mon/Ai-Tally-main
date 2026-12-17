@@ -17,7 +17,7 @@ def process_ocr(file_path: str) -> Dict[str, Any]:
 
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        return {"text": "", "lines": [], "error": "GEMINI_API_KEY environment variable is missing"}
+        return {"text": "", "lines": [], "error": "Bill scanning needs a Gemini API key. Add GEMINI_API_KEY to backend/.env and restart the backend."}
 
     try:
         genai.configure(api_key=api_key)
@@ -67,4 +67,4 @@ def process_ocr(file_path: str) -> Dict[str, Any]:
     except json.JSONDecodeError as exc:
         return {"text": response.text, "lines": [], "error": f"Failed to parse AI response as JSON: {exc}"}
     except Exception as exc:
-        return {"text": "", "lines": [], "error": str(exc)}
+        return {"text": "", "lines": [], "error": f"Bill scanning failed: {str(exc).splitlines()[0][:200]}"}

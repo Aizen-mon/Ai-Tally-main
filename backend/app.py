@@ -1,3 +1,4 @@
+import os
 from datetime import date
 import sqlite3
 from uuid import uuid4
@@ -250,7 +251,14 @@ def suggested_prompts():
 
 @app.get("/api/assistant/status")
 def assistant_status():
-    return jsonify({"status": "online", "latencyMs": 120})
+    has_key = bool(os.environ.get("GEMINI_API_KEY"))
+    return jsonify(
+        {
+            "status": "online",
+            "ai": "gemini" if has_key else "basic",
+            "billScanning": has_key,
+        }
+    )
 
 
 @app.get("/api/assistant/summary")
@@ -259,4 +267,8 @@ def assistant_summary():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # Localhost only by default: debug mode must never be reachable from the network.
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "5000"))
+    debug = os.environ.get("FLASK_DEBUG", "true").lower() in {"1", "true", "yes"}
+    app.run(host=host, port=port, debug=debug and host in {"127.0.0.1", "localhost"})
