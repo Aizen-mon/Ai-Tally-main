@@ -35,11 +35,13 @@ export const api = {
     request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
+  patch: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
 
 // Typed endpoint helpers — extend as you wire more screens.
-import type { InventoryItem, Customer, Invoice } from "./mock-data";
+import type { InventoryItem, Customer, Invoice, Payment, RevenuePoint, SyncItem } from "./types";
 
 export type DashboardSummary = {
   customers: number;
@@ -59,6 +61,7 @@ export type OcrResult = {
 
 export type CreateInvoicePayload = {
   customerId: string;
+  number?: string;
   amount?: number;
   status?: string;
   date?: string;
@@ -70,19 +73,26 @@ export type CreateInvoicePayload = {
 export const Endpoints = {
   // Dashboard
   dashboardSummary: () => api.get<DashboardSummary>("/dashboard_summary"),
-  recentActivity: () => api.get<unknown[]>("/recent_activity"),
+  recentActivity: () =>
+    api.get<{ type: string; message: string; created_at: string }[]>("/recent_activity"),
+  revenueSeries: () => api.get<RevenuePoint[]>("/revenue_series"),
   tallySnapshot: () => api.get<unknown>("/tally_snapshot"),
 
   // Inventory
   inventory: () => api.get<InventoryItem[]>("/inventory"),
   products: () => api.get<InventoryItem[]>("/products"),
   createProduct: (item: Partial<InventoryItem>) => api.post<InventoryItem>("/products", item),
+  updateInventory: (id: string, patch: Partial<InventoryItem>) =>
+    api.patch<InventoryItem>(`/inventory/${id}`, patch),
 
   // Customers
   customers: () => api.get<Customer[]>("/customers"),
   customer: (id: string) => api.get<Customer>(`/customers/${id}`),
-  customerPayments: (id: string) => api.get<unknown[]>(`/customers/${id}/payments`),
-  createCustomer: (c: Partial<Customer>) => api.post<Customer>("/customers", c),
+  customerPayments: (id: string) => api.get<Payment[]>(`/customers/${id}/payments`),
+  createCustomer: (c: Partial<Customer> & { state?: string }) =>
+    api.post<Customer>("/customers", c),
+  recordPayment: (p: { customerId: string; amount: number; method?: string; reference?: string }) =>
+    api.post<Payment>("/payments", p),
 
   // Invoices
   invoices: () => api.get<Invoice[]>("/invoices"),
@@ -103,5 +113,8 @@ export const Endpoints = {
     ),
   voiceTranscribe: (form: FormData) =>
     fetch(`${BASE}/voice/transcribe`, { method: "POST", body: form }).then((r) => r.json()),
+  syncQueue: () => api.get<SyncItem[]>("/sync/queue"),
+  syncNow: () =>
+    api.post<{ count: number; results: { status: string; error?: string }[] }>("/sync/queue/retry"),
   voiceProcess: (payload: unknown) => api.post<unknown>("/voice/process", payload),
 };

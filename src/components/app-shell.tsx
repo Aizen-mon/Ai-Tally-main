@@ -1,4 +1,5 @@
 import { ReactNode, useState } from "react";
+import { useSyncQueue, useRefreshAll } from "@/lib/queries";
 import { Bell, Search, RefreshCw, Cloud, CloudOff } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -21,15 +22,20 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [syncing, setSyncing] = useState(false);
-  const [online, setOnline] = useState(true);
+  const { data: queue, isError: offline } = useSyncQueue();
+  const refreshAll = useRefreshAll();
+  const waiting = (queue ?? []).filter((q) => q.status !== "done").length;
+  const online = !offline && waiting === 0;
+  const label = offline ? "Offline" : waiting ? `${waiting} queued` : "Synced";
 
-  const refresh = () => {
+  const refresh = async () => {
     setSyncing(true);
-    toast.info("Refreshing data…");
-    setTimeout(() => {
-      setSyncing(false);
+    try {
+      await refreshAll();
       toast.success("Data up to date");
-    }, 900);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   return (
@@ -51,13 +57,12 @@ export function AppShell({
             <div className="ml-auto flex items-center gap-1.5">
               <Link to="/sync">
                 <Badge
-                  onClick={() => setOnline((o) => !o)}
                   className={`hidden cursor-pointer gap-1.5 rounded-full border-0 px-2.5 py-1 sm:inline-flex ${
                     online ? "bg-success/15 text-success" : "bg-warning/20 text-warning-foreground"
                   }`}
                 >
                   {online ? <Cloud className="h-3 w-3" /> : <CloudOff className="h-3 w-3" />}
-                  {online ? "Synced" : "Queued"}
+                  {label}
                 </Badge>
               </Link>
               <Button

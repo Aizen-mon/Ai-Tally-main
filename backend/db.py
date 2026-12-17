@@ -1,6 +1,6 @@
 import os
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from config import DB_PATH, DATA_DIR
 
@@ -71,12 +71,25 @@ def seed_if_empty(conn: sqlite3.Connection) -> None:
         {"id": "i6", "sku": "TLY-006", "name": "Bonded Paper A4", "category": "Paper", "stock": 240, "reorder_level": 50, "price": 380, "unit": "ream"},
     ]
 
+    # Dates are relative to today so the dashboard always shows recent activity.
+    def ago(days: int) -> str:
+        return (date.today() - timedelta(days=days)).isoformat()
+
+    for c, days in zip(customers, [12, 70, 5, 3, 18, 80]):
+        c["last_invoice"] = ago(days)
+
     invoices = [
-        {"id": "inv1", "number": "INV-2026-0184", "customer_id": "c1", "date": "2026-05-12", "amount": 84500, "status": "paid"},
-        {"id": "inv2", "number": "INV-2026-0183", "customer_id": "c2", "date": "2026-04-02", "amount": 215000, "status": "overdue"},
-        {"id": "inv3", "number": "INV-2026-0182", "customer_id": "c3", "date": "2026-05-21", "amount": 32400, "status": "paid"},
-        {"id": "inv4", "number": "INV-2026-0181", "customer_id": "c4", "date": "2026-05-25", "amount": 42500, "status": "pending"},
-        {"id": "inv5", "number": "INV-2026-0180", "customer_id": "c5", "date": "2026-05-18", "amount": 67890, "status": "pending"},
+        {"id": "inv1", "number": "INV-2026-0184", "customer_id": "c1", "date": ago(12), "amount": 84500, "status": "pending"},
+        {"id": "inv2", "number": "INV-2026-0183", "customer_id": "c2", "date": ago(70), "amount": 215000, "status": "overdue"},
+        {"id": "inv3", "number": "INV-2026-0182", "customer_id": "c3", "date": ago(5), "amount": 32400, "status": "paid"},
+        {"id": "inv4", "number": "INV-2026-0181", "customer_id": "c4", "date": ago(3), "amount": 42500, "status": "pending"},
+        {"id": "inv5", "number": "INV-2026-0180", "customer_id": "c5", "date": ago(18), "amount": 67890, "status": "pending"},
+        {"id": "inv6", "number": "INV-2026-0179", "customer_id": "c6", "date": ago(80), "amount": 198400, "status": "overdue"},
+        {"id": "inv7", "number": "INV-2026-0178", "customer_id": "c1", "date": ago(40), "amount": 126000, "status": "paid"},
+        {"id": "inv8", "number": "INV-2026-0177", "customer_id": "c3", "date": ago(65), "amount": 94500, "status": "paid"},
+        {"id": "inv9", "number": "INV-2026-0176", "customer_id": "c5", "date": ago(100), "amount": 152300, "status": "paid"},
+        {"id": "inv10", "number": "INV-2026-0175", "customer_id": "c4", "date": ago(130), "amount": 88000, "status": "paid"},
+        {"id": "inv11", "number": "INV-2026-0174", "customer_id": "c2", "date": ago(160), "amount": 173250, "status": "paid"},
     ]
 
     conn.executemany(

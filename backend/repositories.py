@@ -44,6 +44,30 @@ def update_inventory_stock(item_id: str, stock: int) -> Optional[Dict[str, Any]]
     return get_inventory_item(item_id)
 
 
+def update_inventory_item(item_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    fields = {
+        "stock": "stock",
+        "reorderLevel": "reorder_level",
+        "reorder_level": "reorder_level",
+        "price": "price",
+        "name": "name",
+        "category": "category",
+        "unit": "unit",
+    }
+    updates = {col: data[key] for key, col in fields.items() if key in data}
+    if "stock" in updates:
+        updates["stock"] = max(int(updates["stock"]), 0)
+    if not updates:
+        return get_inventory_item(item_id)
+    sets = ", ".join(f"{col} = :{col}" for col in updates)
+    with get_db() as conn:
+        conn.execute(
+            f"UPDATE inventory_items SET {sets}, updated_at = :updated_at WHERE id = :id",
+            {**updates, "updated_at": now_iso(), "id": item_id},
+        )
+    return get_inventory_item(item_id)
+
+
 def list_low_stock() -> List[Dict[str, Any]]:
     return fetch_all("SELECT * FROM inventory_items WHERE stock <= reorder_level ORDER BY name")
 
@@ -246,6 +270,50 @@ def create_invoice(data: Dict[str, Any]) -> Dict[str, Any]:
     return invoice
 
 
+def revenue_series(months: int = 6) -> List[Dict[str, Any]]:
+    """Billed (all invoices) and collected (payments + paid invoices) per month."""
+    from datetime import date
+
+    today = date.today()
+    keys = []
+    y, m = today.year, today.month
+    for _ in range(months):
+        keys.append(f"{y:04d}-{m:02d}")
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    keys.reverse()
+    with get_db() as conn:
+        billed = {
+            r["k"]: r["s"]
+            for r in conn.execute(
+                "SELECT substr(date, 1, 7) AS k, SUM(amount) AS s FROM invoices GROUP BY k"
+            )
+        }
+        paid_inv = {
+            r["k"]: r["s"]
+            for r in conn.execute(
+                "SELECT substr(date, 1, 7) AS k, SUM(amount) AS s FROM invoices WHERE status = 'paid' GROUP BY k"
+            )
+        }
+        payments = {
+            r["k"]: r["s"]
+            for r in conn.execute(
+                "SELECT substr(date, 1, 7) AS k, SUM(amount) AS s FROM payments GROUP BY k"
+            )
+        }
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return [
+        {
+            "month": names[int(k[5:]) - 1],
+            "key": k,
+            "billed": round(billed.get(k, 0) or 0, 2),
+            "collected": round((paid_inv.get(k, 0) or 0) + (payments.get(k, 0) or 0), 2),
+        }
+        for k in keys
+    ]
+
+
 def list_customer_payments(customer_id: str) -> List[Dict[str, Any]]:
     return fetch_all(
         "SELECT id, amount, date, method, reference FROM payments WHERE customer_id = ? ORDER BY date DESC",
@@ -284,12 +352,22 @@ def create_payment(data: Dict[str, Any]) -> Dict[str, Any]:
             payment,
         )
         conn.execute(
-            "UPDATE customers SET balance = balance - ? WHERE id = ?",
-            (payment["amount"], customer_id),
+            """
+            UPDATE customers
+            SET balance = MAX(balance - ?, 0),
+                status = CASE WHEN balance - ? <= 0 THEN 'active' ELSE status END
+            WHERE id = ?
+            """,
+            (payment["amount"], payment["amount"], customer_id),
         )
         conn.execute(
             "INSERT INTO activity (id, type, message, created_at) VALUES (?, ?, ?, ?)",
-            (f"a{uuid4().hex[:8]}", "payment", "Payment recorded", now_iso()),
+            (
+                f"a{uuid4().hex[:8]}",
+                "payment",
+                f"Payment of {payment['amount']:.0f} recorded",
+                now_iso(),
+            ),
         )
     return payment
 

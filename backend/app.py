@@ -9,7 +9,7 @@ from flask_cors import CORS
 from db import get_db, init_db, now_iso
 import repositories
 from routes import api as api_bp
-from services.tally_service import enqueue_invoice
+from services.tally_service import enqueue_invoice, enqueue_payment
 
 app = Flask(__name__)
 init_db()
@@ -53,6 +53,7 @@ def to_invoice(row: sqlite3.Row) -> dict:
         "id": row["id"],
         "number": row["number"],
         "customer": row["company"],
+        "customerId": row["customer_id"],
         "date": row["date"],
         "amount": row["amount"],
         "status": row["status"],
@@ -112,6 +113,15 @@ def create_product():
     return jsonify(to_inventory(item)), 201
 
 
+@app.patch("/api/inventory/<item_id>")
+def update_inventory(item_id: str):
+    if not repositories.get_inventory_item(item_id):
+        return jsonify({"error": "item not found"}), 404
+    data = request.get_json(silent=True) or {}
+    row = repositories.update_inventory_item(item_id, data)
+    return jsonify(to_inventory(row))
+
+
 @app.get("/api/customers")
 def list_customers():
     rows = repositories.list_customers()
@@ -137,6 +147,22 @@ def create_customer():
 def customer_payments(cid: str):
     rows = repositories.list_customer_payments(cid)
     return jsonify(rows)
+
+
+@app.post("/api/payments")
+def create_payment():
+    data = request.get_json(silent=True) or {}
+    try:
+        payment = repositories.create_payment(data)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    enqueue_payment(payment)
+    return jsonify(payment), 201
+
+
+@app.get("/api/revenue_series")
+def revenue_series():
+    return jsonify(repositories.revenue_series())
 
 
 @app.get("/api/invoices")
