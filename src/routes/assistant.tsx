@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Endpoints } from "@/lib/api";
+import { useRefreshAll } from "@/lib/queries";
+import { formatINR } from "@/lib/types";
+import { useQuery } from "@tanstack/react-query";
 import {
   Sparkles,
   Send,
@@ -33,21 +36,15 @@ const seed: Msg[] = [
   {
     id: "m1",
     role: "ai",
-    text: "Good morning, Rohan. You have 3 invoices going overdue this week — totalling ₹4.6L. Want me to draft polite reminders?",
-  },
-  { id: "m2", role: "user", text: "Yes. Also tell me which item is running low." },
-  {
-    id: "m3",
-    role: "ai",
-    text: "Drafted 3 reminders (ready to review). Low stock: Invoice Printer Ribbon (6 left, reorder at 12) and Carbon Receipt Pad (18, reorder at 20).",
+    text: 'Hi! Ask me about your books, or tell me to do something, like "create invoice for Mehta Traders amount 5900" or "record payment from Crescent Foods rs 5000".',
   },
 ];
 
 const suggestions = [
-  { icon: FileText, label: "Summarise May P&L" },
+  { icon: FileText, label: "Show revenue summary" },
   { icon: Users, label: "Top 5 overdue customers" },
   { icon: Package, label: "What needs reordering?" },
-  { icon: TrendingUp, label: "Forecast next quarter" },
+  { icon: TrendingUp, label: "Create invoice for Mehta Traders amount 5900" },
 ];
 
 // Minimal typings for the Web Speech API, which TypeScript's DOM lib doesn't ship.
@@ -68,6 +65,11 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 function Assistant() {
   const [msgs, setMsgs] = useState<Msg[]>(seed);
+  const refreshAll = useRefreshAll();
+  const { data: summary } = useQuery({
+    queryKey: ["dashboardSummary"],
+    queryFn: () => Endpoints.dashboardSummary(),
+  });
   const [input, setInput] = useState("");
   const [listening, setListening] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -99,6 +101,8 @@ function Assistant() {
       const reply = res?.response || res?.result?.message || "Done.";
       setMsgs((m) => m.map((msg) => (msg.id === aiId ? { ...msg, text: reply } : msg)));
       speak(reply);
+      // Commands can create invoices, payments or stock changes.
+      void refreshAll();
     } catch (err) {
       console.warn("Assistant request failed:", err);
       const reply = "Sorry, I could not reach the assistant. Check that the backend is running.";
@@ -282,7 +286,9 @@ function Assistant() {
               </span>
             </div>
             <p className="mt-3 font-display text-lg leading-snug">
-              Revenue is up 11.7% MoM. Cash position healthy at ₹18.2L.
+              {summary
+                ? `${formatINR(summary.outstanding)} to collect · ${summary.lowStockItems} item(s) low on stock.`
+                : "Connect the backend to see today's numbers."}
             </p>
           </Card>
 

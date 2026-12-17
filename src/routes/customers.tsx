@@ -32,13 +32,9 @@ import {
   MessageSquare,
   Wallet,
 } from "lucide-react";
-import {
-  customers as seed,
-  invoices as invSeed,
-  formatINR,
-  type Customer,
-  type Invoice,
-} from "@/lib/mock-data";
+import { formatINR, type Customer, type Invoice } from "@/lib/types";
+import { Endpoints } from "@/lib/api";
+import { useCustomers, useInvoices, useRefreshAll } from "@/lib/queries";
 
 export const Route = createFileRoute("/customers")({
   head: () => ({ meta: [{ title: "Customers — Tally AI" }] }),
@@ -58,8 +54,8 @@ const statusStyle: Record<string, string> = {
   new: "bg-accent/15 text-accent",
 };
 
-const daysSince = (iso: string) =>
-  Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24)));
+const daysSince = (iso: string | null) =>
+  iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24))) : 0;
 
 const buildReminder = (c: Customer) => {
   const days = daysSince(c.lastInvoice);
@@ -79,7 +75,13 @@ Tally AI Accounts`;
 type Channel = "Email" | "SMS" | "WhatsApp";
 
 function Customers() {
-  const [list, setList] = useState<Customer[]>(seed);
+  const { data: list = [], isError } = useCustomers();
+  const { data: allInvoices = [] } = useInvoices();
+  const refreshAll = useRefreshAll();
+  const [saving, setSaving] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const emptyDraft = { name: "", company: "", email: "", phone: "", state: "Maharashtra" };
+  const [draft, setDraft] = useState(emptyDraft);
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
 
@@ -111,14 +113,43 @@ function Customers() {
   const totalDue = receivables.reduce((s, c) => s + c.balance, 0);
   const overdueDue = receivables.filter((c) => c.days > 30).reduce((s, c) => s + c.balance, 0);
 
-  const recordPayment = () => {
+  const recordPayment = async () => {
     if (!payOpen) return;
-    setList((xs) =>
-      xs.map((x) => (x.id === payOpen.id ? { ...x, balance: Math.max(0, x.balance - payAmt) } : x)),
-    );
-    toast.success(`Payment ${formatINR(payAmt)} recorded for ${payOpen.company}`);
-    setPayOpen(null);
-    setPayAmt(0);
+    if (!(payAmt > 0)) {
+      toast.error("Enter an amount greater than zero");
+      return;
+    }
+    setSaving(true);
+    try {
+      await Endpoints.recordPayment({ customerId: payOpen.id, amount: payAmt, method: "cash" });
+      await refreshAll();
+      toast.success(`Payment ${formatINR(payAmt)} recorded for ${payOpen.company}`);
+      setPayOpen(null);
+      setPayAmt(0);
+    } catch (err) {
+      toast.error(`Could not record payment: ${(err as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addCustomer = async () => {
+    if (!draft.name.trim() || !draft.company.trim()) {
+      toast.error("Name and company are required");
+      return;
+    }
+    setSaving(true);
+    try {
+      await Endpoints.createCustomer(draft);
+      await refreshAll();
+      toast.success(`${draft.company} added`);
+      setAddOpen(false);
+      setDraft(emptyDraft);
+    } catch (err) {
+      toast.error(`Could not add customer: ${(err as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const openReminder = (c: Customer) => {
@@ -126,11 +157,26 @@ function Customers() {
     setRemindMsg(buildReminder(c));
     setChannel("Email");
   };
+  // Opens the user's own mail, SMS or WhatsApp app with the reminder filled in.
   const sendReminder = () => {
     if (!remindOpen) return;
-    toast.success(
-      `${channel} reminder sent to ${remindOpen.name} · ${formatINR(remindOpen.balance)} due`,
-    );
+    const [subjectLine, ...rest] = remindMsg.split("\n");
+    const subject = subjectLine.replace(/^Subject:\s*/, "");
+    const body = rest.join("\n").trim();
+    const phone = remindOpen.phone.replace(/[^\d]/g, "");
+    let url = "";
+    if (channel === "Email") {
+      if (!remindOpen.email) return toast.error("This customer has no email address");
+      url = `mailto:${remindOpen.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    } else if (channel === "WhatsApp") {
+      if (!phone) return toast.error("This customer has no phone number");
+      url = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
+    } else {
+      if (!phone) return toast.error("This customer has no phone number");
+      url = `sms:+${phone}?body=${encodeURIComponent(body)}`;
+    }
+    window.open(url, "_blank");
+    toast.success(`${channel} reminder opened for ${remindOpen.name}`);
     setRemindOpen(null);
   };
   const copyReminder = async () => {
@@ -143,7 +189,7 @@ function Customers() {
   };
 
   const customerInvoices = (c: Customer | null): Invoice[] =>
-    c ? invSeed.filter((i) => i.customer === c.company) : [];
+    c ? allInvoices.filter((i) => i.customerId === c.id) : [];
   const histList = customerInvoices(history).filter(
     (i) => histFilter === "all" || i.status === histFilter,
   );
@@ -153,14 +199,16 @@ function Customers() {
       title="Customers"
       subtitle={`${list.length} customers · ${formatINR(totalDue)} outstanding`}
       actions={
-        <Button
-          className="rounded-full bg-primary shadow-elegant"
-          onClick={() => toast.info("Add Customer form")}
-        >
+        <Button className="rounded-full bg-primary shadow-elegant" onClick={() => setAddOpen(true)}>
           <Plus className="mr-1.5 h-4 w-4" /> Add Customer
         </Button>
       }
     >
+      {isError && (
+        <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          Can't reach the backend. Start it with <code>python app.py</code> in the backend folder.
+        </div>
+      )}
       {/* Payments to receive panel */}
       <Card className="reveal mb-6 border-border/60 shadow-soft">
         <CardContent className="p-5">
@@ -180,13 +228,12 @@ function Customers() {
                 variant="outline"
                 className="rounded-full"
                 onClick={() => {
-                  receivables
-                    .filter((c) => c.days > 30)
-                    .forEach((c) => toast.success(`Reminder queued: ${c.company}`));
+                  const first = receivables.find((c) => c.days > 30);
+                  if (first) openReminder(first);
                 }}
                 disabled={!receivables.some((c) => c.days > 30)}
               >
-                <BellRing className="mr-1 h-3.5 w-3.5" /> Remind all overdue
+                <BellRing className="mr-1 h-3.5 w-3.5" /> Remind most overdue
               </Button>
             </div>
           </div>
@@ -394,8 +441,49 @@ function Customers() {
             <Button variant="outline" className="rounded-full" onClick={() => setPayOpen(null)}>
               Cancel
             </Button>
-            <Button className="rounded-full bg-primary" onClick={recordPayment}>
+            <Button className="rounded-full bg-primary" onClick={recordPayment} disabled={saving}>
               Record Payment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add customer */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Customer</DialogTitle>
+            <DialogDescription>
+              Customers in Maharashtra are billed CGST + SGST, others IGST.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            {(
+              [
+                ["name", "Contact name"],
+                ["company", "Company"],
+                ["email", "Email"],
+                ["phone", "Phone"],
+                ["state", "State"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className={key === "state" ? "col-span-2 space-y-1.5" : "space-y-1.5"}>
+                <Label htmlFor={`cust-${key}`}>{label}</Label>
+                <Input
+                  id={`cust-${key}`}
+                  value={draft[key]}
+                  onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                  className="h-10 rounded-lg"
+                />
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="rounded-full" onClick={() => setAddOpen(false)}>
+              Cancel
+            </Button>
+            <Button className="rounded-full bg-primary" onClick={addCustomer} disabled={saving}>
+              Add Customer
             </Button>
           </DialogFooter>
         </DialogContent>

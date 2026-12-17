@@ -1,7 +1,7 @@
 from typing import Dict, Any
 
 import repositories
-from services.tally_service import enqueue_invoice
+from services.tally_service import enqueue_invoice, enqueue_payment
 
 
 class WorkflowEngine:
@@ -77,6 +77,7 @@ class WorkflowEngine:
                 "method": "cash",
             }
         )
+        enqueue_payment(payment)
         return {
             "status": "ok",
             "action": "payment_recorded",

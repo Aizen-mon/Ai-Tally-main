@@ -13,7 +13,8 @@ import {
   Plus,
   TrendingUp,
 } from "lucide-react";
-import { invoices, customers, inventory, revenueSeries, formatINR } from "@/lib/mock-data";
+import { formatINR } from "@/lib/types";
+import { useCustomers, useInventory, useInvoices } from "@/lib/queries";
 import {
   Area,
   AreaChart,
@@ -46,36 +47,45 @@ export const Route = createFileRoute("/")({
 });
 
 function Dashboard() {
-  const { data: summary } = useQuery({
+  const { data: summary, isError } = useQuery({
     queryKey: ["dashboardSummary"],
     queryFn: () => Endpoints.dashboardSummary(),
   });
+  const { data: revenueSeries = [] } = useQuery({
+    queryKey: ["revenueSeries"],
+    queryFn: () => Endpoints.revenueSeries(),
+  });
+  const { data: invoices = [] } = useInvoices();
+  const { data: customers = [] } = useCustomers();
+  const { data: inventory = [] } = useInventory();
+  const show = (v: number | undefined, fmt: (n: number) => string = String) =>
+    v === undefined ? "—" : fmt(v);
 
   const kpis = [
     {
       label: "Total Revenue",
-      value: formatINR(summary?.revenue ?? 684000),
+      value: show(summary?.revenue, formatINR),
       delta: "",
       trend: "up",
       icon: IndianRupee,
     },
     {
       label: "Money to Collect",
-      value: formatINR(summary?.outstanding ?? 45000),
+      value: show(summary?.outstanding, formatINR),
       delta: "",
       trend: "up",
       icon: FileText,
     },
     {
       label: "Customers",
-      value: String(summary?.customers ?? 184),
+      value: show(summary?.customers),
       delta: "",
       trend: "up",
       icon: Users,
     },
     {
       label: "Low Stock Items",
-      value: String(summary?.lowStockItems ?? 6),
+      value: show(summary?.lowStockItems),
       delta: "",
       trend: "down",
       icon: Package,
@@ -99,8 +109,9 @@ function Dashboard() {
   }));
   const lowStockCount = inventory.filter((i) => i.stock <= i.reorderLevel).length;
 
-  const today = new Date("2026-05-28");
-  const daysSince = (d: string) => Math.floor((today.getTime() - new Date(d).getTime()) / 86400000);
+  const today = new Date();
+  const daysSince = (d: string | null) =>
+    d ? Math.floor((today.getTime() - new Date(d).getTime()) / 86400000) : 0;
   const buckets = { "0–30 days": 0, "31–60 days": 0, "60+ days": 0 };
   customers.forEach((c) => {
     if (c.balance <= 0) return;
@@ -116,7 +127,23 @@ function Dashboard() {
   ];
   const arTotal = arAging.reduce((s, b) => s + b.value, 0);
 
-  const cashFlow = revenueSeries.map((r) => ({ month: r.month, net: r.revenue - r.expense }));
+  const billedTotal = revenueSeries.reduce((s, r) => s + r.billed, 0);
+  const collectedTotal = revenueSeries.reduce((s, r) => s + r.collected, 0);
+  const collectionRate = billedTotal ? Math.round((collectedTotal / billedTotal) * 100) : 0;
+  const topCustomers = [...customers].sort((a, b) => b.balance - a.balance).slice(0, 5);
+  const recentInvoices = invoices.slice(0, 8);
+
+  const exportInvoices = () => {
+    const rows = [["Invoice", "Customer", "Date", "Amount", "Status"]];
+    invoices.forEach((i) => rows.push([i.number, i.customer, i.date, String(i.amount), i.status]));
+    const csv = rows.map((r) => r.map((v) => `"${v.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "invoices.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <AppShell
@@ -124,7 +151,7 @@ function Dashboard() {
       subtitle="Welcome back. Here's how your books are looking today."
       actions={
         <>
-          <Button variant="outline" className="rounded-full">
+          <Button variant="outline" className="rounded-full" onClick={exportInvoices}>
             Export
           </Button>
           <Button asChild className="rounded-full bg-primary shadow-elegant">
@@ -135,6 +162,11 @@ function Dashboard() {
         </>
       }
     >
+      {isError && (
+        <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          Can't reach the backend. Start it with <code>python app.py</code> in the backend folder.
+        </div>
+      )}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((k, i) => (
           <Card
@@ -177,11 +209,11 @@ function Dashboard() {
         <Card className="reveal reveal-3 col-span-1 border-border/60 shadow-soft lg:col-span-8">
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="font-display text-xl">Revenue vs. Expenses</CardTitle>
+              <CardTitle className="font-display text-xl">Billed vs. Collected</CardTitle>
               <p className="mt-1 text-xs text-muted-foreground">Last 6 months · INR</p>
             </div>
             <Badge variant="secondary" className="gap-1 rounded-full bg-success/15 text-success">
-              <TrendingUp className="h-3 w-3" /> Margin 47%
+              <TrendingUp className="h-3 w-3" /> Collected {collectionRate}%
             </Badge>
           </CardHeader>
           <CardContent className="h-[300px] pb-6">
@@ -223,14 +255,16 @@ function Dashboard() {
                 />
                 <Area
                   type="monotone"
-                  dataKey="revenue"
+                  dataKey="billed"
+                  name="Billed"
                   stroke="oklch(0.55 0.11 250)"
                   strokeWidth={2.5}
                   fill="url(#rev)"
                 />
                 <Area
                   type="monotone"
-                  dataKey="expense"
+                  dataKey="collected"
+                  name="Collected"
                   stroke="oklch(0.78 0.13 85)"
                   strokeWidth={2.5}
                   fill="url(#exp)"
@@ -246,7 +280,7 @@ function Dashboard() {
             <p className="mt-1 text-xs text-muted-foreground">By outstanding balance</p>
           </CardHeader>
           <CardContent className="space-y-3">
-            {customers.slice(0, 5).map((c) => (
+            {topCustomers.map((c) => (
               <div
                 key={c.id}
                 className="flex items-center justify-between rounded-lg px-2 py-2 transition-colors hover:bg-muted/50"
@@ -401,12 +435,14 @@ function Dashboard() {
 
         <Card className="reveal reveal-7 col-span-1 border-border/60 shadow-soft lg:col-span-7">
           <CardHeader>
-            <CardTitle className="font-display text-xl">Net Cash Flow</CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">Revenue minus expenses by month</p>
+            <CardTitle className="font-display text-xl">Cash Collected</CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Payments and paid invoices by month
+            </p>
           </CardHeader>
           <CardContent className="h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={cashFlow} margin={{ left: -10, right: 8, top: 8 }}>
+              <BarChart data={revenueSeries} margin={{ left: -10, right: 8, top: 8 }}>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke="oklch(0.92 0.012 250)"
@@ -436,8 +472,8 @@ function Dashboard() {
                   formatter={(v: number) => formatINR(v)}
                 />
                 <Bar
-                  dataKey="net"
-                  name="Net cash"
+                  dataKey="collected"
+                  name="Collected"
                   fill="oklch(0.55 0.11 250)"
                   radius={[6, 6, 0, 0]}
                 />
@@ -452,11 +488,12 @@ function Dashboard() {
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="font-display text-xl">Recent Invoices</CardTitle>
             <Button
+              asChild
               variant="ghost"
               size="sm"
               className="rounded-full text-accent hover:bg-accent/10 hover:text-accent"
             >
-              View all
+              <Link to="/customers">View customers</Link>
             </Button>
           </CardHeader>
           <CardContent>
@@ -472,7 +509,7 @@ function Dashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {invoices.map((i) => (
+                  {recentInvoices.map((i) => (
                     <tr key={i.id} className="transition-colors hover:bg-muted/30">
                       <td className="px-4 py-3 font-mono text-xs text-foreground">{i.number}</td>
                       <td className="px-4 py-3 text-foreground">{i.customer}</td>

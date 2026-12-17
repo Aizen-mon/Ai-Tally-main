@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent } from "@/components/ui/card";
@@ -36,7 +36,8 @@ import {
   RotateCw,
   CheckCircle2,
 } from "lucide-react";
-import { customers, inventory, formatINR } from "@/lib/mock-data";
+import { formatINR } from "@/lib/types";
+import { useCustomers, useInventory, useRefreshAll } from "@/lib/queries";
 import { Endpoints, type OcrResult } from "@/lib/api";
 
 export const Route = createFileRoute("/invoice")({
@@ -50,10 +51,24 @@ type OcrItem = { description: string; qty: number; price: number };
 function InvoiceForm() {
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [lines, setLines] = useState<LineItem[]>([
-    { id: "1", itemId: inventory[0].id, qty: 2, price: inventory[0].price },
-  ]);
-  const [customerId, setCustomerId] = useState(customers[0].id);
+  const { data: customers = [] } = useCustomers();
+  const { data: inventory = [] } = useInventory();
+  const refreshAll = useRefreshAll();
+  const [lines, setLines] = useState<LineItem[]>([]);
+  const [customerId, setCustomerId] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Pre-fill the form once customers and stock have loaded.
+  useEffect(() => {
+    if (!customerId && customers.length) setCustomerId(customers[0].id);
+  }, [customers, customerId]);
+  useEffect(() => {
+    if (inventory.length)
+      setLines((ls) =>
+        ls.length ? ls : [{ id: "1", itemId: inventory[0].id, qty: 1, price: inventory[0].price }],
+      );
+  }, [inventory]);
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [ocrRes, setOcrRes] = useState<OcrResult | null>(null);
   const [partyLedger, setPartyLedger] = useState("");
@@ -66,6 +81,7 @@ function InvoiceForm() {
   const [ocrItems, setOcrItems] = useState<OcrItem[]>([]);
 
   const addLine = () =>
+    inventory.length &&
     setLines((l) => [
       ...l,
       {
@@ -83,32 +99,54 @@ function InvoiceForm() {
   const tax = Math.round(taxable * 0.18);
   const total = taxable + tax;
 
-  const sendToTally = async () => {
+  const submit = async (sendNow: boolean) => {
+    if (!customerId) {
+      toast.error("Pick a customer first");
+      return;
+    }
+    if (!lines.length || total <= 0) {
+      toast.error("Add at least one item with a price");
+      return;
+    }
+    setSubmitting(true);
     try {
-      const lineItems = lines.map((l) => ({ itemId: l.itemId, qty: l.qty, price: l.price }));
-      const payload = {
+      const created = await Endpoints.createInvoice({
         amount: total,
-        lineItems,
+        lineItems: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, price: l.price })),
         status: "pending",
         date: invoiceDate,
         customerId,
+        number: invoiceNumber.trim() || undefined,
         partyLedger: partyLedger || customers.find((c) => c.id === customerId)?.company || "",
         salesLedger,
-      };
-      const created = await Endpoints.createInvoice(payload);
-      await Endpoints.sendInvoice({ number: created?.number ?? "" });
-      toast.success("Invoice posted to Tally", { description: `Total ${formatINR(total)}` });
+      });
+      if (sendNow) {
+        const res = await Endpoints.syncNow();
+        const failed = res.results.filter((r) => r.status === "failed").length;
+        if (failed) {
+          toast.warning(`Invoice ${created.number} saved, but ${failed} item(s) failed to sync`, {
+            description: "Check the Sync Queue",
+          });
+        } else {
+          toast.success(`Invoice ${created.number} sent to Tally`, {
+            description: `Total ${formatINR(total)}`,
+          });
+        }
+      } else {
+        toast.info(`Invoice ${created.number} saved as pending`, {
+          description: "It will sync from the Sync Queue",
+        });
+      }
+      await refreshAll();
       setTimeout(() => navigate({ to: "/" }), 700);
     } catch (err) {
-      console.warn("Invoice send failed:", err);
-      toast.error("Invoice send failed. Check the backend.");
+      toast.error(`Could not save invoice: ${(err as Error).message}`);
+    } finally {
+      setSubmitting(false);
     }
   };
-  const savePending = () => {
-    toast.info("Saved as pending (offline) — will sync when online", {
-      description: "Visible in Sync Queue",
-    });
-  };
+  const sendToTally = () => submit(true);
+  const savePending = () => submit(false);
   const cancel = () => navigate({ to: "/" });
 
   const startOcr = async (source: "camera" | "file", file?: File) => {
@@ -142,7 +180,7 @@ function InvoiceForm() {
             );
             return {
               id: Math.random().toString(36).slice(2),
-              itemId: match?.id ?? inventory[0].id,
+              itemId: match?.id ?? inventory[0]?.id ?? "",
               qty: item.qty,
               price: item.price,
             };
@@ -173,7 +211,7 @@ function InvoiceForm() {
       );
       return {
         id: Math.random().toString(36).slice(2),
-        itemId: match?.id ?? inventory[0].id,
+        itemId: match?.id ?? inventory[0]?.id ?? "",
         qty: item.qty,
         price: item.price,
       };
@@ -205,10 +243,19 @@ function InvoiceForm() {
           <Button variant="ghost" className="rounded-full" onClick={cancel}>
             <X className="mr-1.5 h-4 w-4" /> Cancel
           </Button>
-          <Button variant="outline" className="rounded-full" onClick={savePending}>
+          <Button
+            variant="outline"
+            className="rounded-full"
+            onClick={savePending}
+            disabled={submitting}
+          >
             <Save className="mr-1.5 h-4 w-4" /> Save as Pending
           </Button>
-          <Button className="rounded-full bg-primary shadow-elegant" onClick={sendToTally}>
+          <Button
+            className="rounded-full bg-primary shadow-elegant"
+            onClick={sendToTally}
+            disabled={submitting}
+          >
             <Send className="mr-1.5 h-4 w-4" /> Send to Tally
           </Button>
         </>
@@ -287,11 +334,20 @@ function InvoiceForm() {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Invoice #</Label>
-                  <Input defaultValue="INV-2026-0185" className="h-11 rounded-lg font-mono" />
+                  <Input
+                    value={invoiceNumber}
+                    onChange={(e) => setInvoiceNumber(e.target.value)}
+                    placeholder="Auto-generated"
+                    className="h-11 rounded-lg font-mono"
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Due Date</Label>
-                  <Input type="date" defaultValue="2026-06-27" className="h-11 rounded-lg" />
+                  <Input
+                    type="date"
+                    defaultValue={new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)}
+                    className="h-11 rounded-lg"
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Party Ledger Name (Tally)</Label>
@@ -324,7 +380,7 @@ function InvoiceForm() {
               </div>
               <div className="space-y-3">
                 {lines.map((line, idx) => {
-                  const item = inventory.find((i) => i.id === line.itemId)!;
+                  const item = inventory.find((i) => i.id === line.itemId);
                   return (
                     <div
                       key={line.id}
@@ -335,10 +391,12 @@ function InvoiceForm() {
                         <Select
                           value={line.itemId}
                           onValueChange={(v) => {
-                            const it = inventory.find((i) => i.id === v)!;
+                            const it = inventory.find((i) => i.id === v);
                             setLines((ls) =>
                               ls.map((l) =>
-                                l.id === line.id ? { ...l, itemId: v, price: it.price } : l,
+                                l.id === line.id
+                                  ? { ...l, itemId: v, price: it?.price ?? l.price }
+                                  : l,
                               ),
                             );
                           }}
@@ -403,7 +461,7 @@ function InvoiceForm() {
                         </Button>
                       </div>
                       <p className="col-span-12 -mt-1 text-[11px] text-muted-foreground">
-                        SKU {item.sku} · {item.stock} {item.unit} in stock
+                        {item ? `SKU ${item.sku} · ${item.stock} ${item.unit} in stock` : ""}
                       </p>
                     </div>
                   );
@@ -498,10 +556,16 @@ function InvoiceForm() {
               <Button
                 className="mt-5 w-full rounded-full bg-primary shadow-elegant"
                 onClick={sendToTally}
+                disabled={submitting}
               >
                 <Send className="mr-1.5 h-4 w-4" /> Create & Send to Tally
               </Button>
-              <Button variant="outline" className="mt-2 w-full rounded-full" onClick={savePending}>
+              <Button
+                variant="outline"
+                className="mt-2 w-full rounded-full"
+                onClick={savePending}
+                disabled={submitting}
+              >
                 <Save className="mr-1.5 h-4 w-4" /> Save as Pending
               </Button>
               <p className="mt-3 text-center text-[11px] text-muted-foreground">
