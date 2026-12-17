@@ -103,7 +103,8 @@ export const Endpoints = {
   // Assistant
   parse: (text: string) => api.post<unknown>("/parse", { text }),
   suggestedPrompts: () => api.get<string[]>("/suggested_prompts"),
-  assistantStatus: () => api.get<unknown>("/assistant/status"),
+  assistantStatus: () =>
+    api.get<{ status: string; ai: "gemini" | "basic"; billScanning: boolean }>("/assistant/status"),
   assistantSummary: () => api.get<unknown>("/assistant/summary"),
 
   // OCR / Voice
